@@ -73,6 +73,7 @@ mod tests {
     /// Worked out apart from this code, so a drawing stays as it is between two versions.
     #[test]
     fn a_line_does_not_change_with_the_editor() {
+        assert!((Chance(7).next() - 0.787391).abs() < 0.000_002);
         let line = hand_drawn_line(Pos2::ZERO, Pos2::new(300.0, 0.0), 7);
         assert_eq!(line.len(), POINTS + 1);
         for (index, x, y) in [(0, 1.1023, 1.3451), (2, 75.6090, 1.2145), (8, 299.1225, -0.3255)] {
