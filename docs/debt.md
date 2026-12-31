@@ -9,3 +9,8 @@ What is promised or expected and incomplete.
 | U3 | A process that a stopped `forjia` started can go on for a while | Only the program itself is stopped, not its children | Low | 0.1 |
 | U4 | The board writes its file in the thread of the window, so a slow disk is noticed at the end of a gesture | The next picture must show what was saved | Medium | 0.1 |
 | U5 | There is no fuzzing of the files that the editor reads, nor tests that cut the power while it writes | The formats are still changing | Medium | 0.1 |
+| U6 | Only OpenCode has done a whole request in the editor, with a pretend model. Claude Agent, Codex, Copilot and Gemini CLI have only said hello, and goose has not been started | They need an account | High | 0.1 |
+| U7 | On Windows, closing an agent that was installed with npm may leave its program running if it does not notice that its input ended | Only the first process is stopped there | Medium | 0.1 |
+| U8 | A single message of an agent has no limit until it has been read | The library of the protocol has none | Low | 0.1 |
+| U9 | Whether an agent asks before it acts depends on its own settings; the editor only changes those of goose and OpenCode | The protocol has no way to demand it | High | 0.1 |
+| U10 | The model, the plan and the thoughts of an agent are not shown, and a conversation is lost when it is closed | The first version is only the base | Medium | 0.1 |

@@ -10,6 +10,7 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use eframe::egui::ColorImage;
+use forjia_agent::{Installed, find_installed};
 use forjia_board::Board;
 use forjia_project::{Flow, FlowError, OpenError, Reader, Snapshot, read_flow};
 use image::{ImageReader, Limits};
@@ -30,6 +31,8 @@ pub enum News {
     Board,
     /// ForjIA checked the stages.
     Stages(Result<Flow, FlowError>),
+    /// The agents of this computer changed.
+    Agents(Vec<Installed>),
     /// A level has a new picture.
     Picture(String, ColorImage),
 }
@@ -61,6 +64,7 @@ impl Watch {
             board: Board::of(root),
             last_board: None,
             last_game: None,
+            last_agents: None,
             pictures: BTreeMap::new(),
         };
         let outbox = Outbox { send, wake };
@@ -106,6 +110,7 @@ struct Files {
     board: Board,
     last_board: Option<Result<forjia_board::BoardFile, String>>,
     last_game: Option<Snapshot>,
+    last_agents: Option<Vec<Installed>>,
     /// The capture shown for each level and when it was written.
     pictures: BTreeMap<String, (PathBuf, SystemTime)>,
 }
@@ -128,6 +133,13 @@ impl Files {
         if self.last_board != board {
             self.last_board = board;
             if !outbox.send(News::Board) {
+                return false;
+            }
+        }
+        let agents = find_installed();
+        if self.last_agents.as_ref() != Some(&agents) {
+            self.last_agents = Some(agents.clone());
+            if !outbox.send(News::Agents(agents)) {
                 return false;
             }
         }

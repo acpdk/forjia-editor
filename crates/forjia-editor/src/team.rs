@@ -1,25 +1,70 @@
-//! The right panel: what the agents do, or what the chosen task is.
+//! The right panel: what the team does, what the chosen task is, or an agent.
 
-use eframe::egui::{RichText, ScrollArea, Ui};
+use eframe::egui::{Align2, RichText, Role, ScrollArea, Sense, Stroke, Ui, Vec2, WidgetInfo};
 use forjia_board::Edit;
 use forjia_project::{Status, Task};
 
+use crate::agent;
 use crate::strips::paint_mark;
 use crate::theme;
 use crate::workspace::{Page, Workspace};
 
+/// Room around the panel.
+pub const PADDING: f32 = 14.0;
+const TAB_HEIGHT: f32 = 34.0;
+
 /// Draws the page that is open.
 pub fn show(workspace: &mut Workspace, ui: &mut Ui) {
     let texts = workspace.texts;
+    let line = Stroke::new(1.0, theme::colors(ui.ctx()).line);
+    let y = ui.cursor().top() + TAB_HEIGHT - 0.5;
+    ui.painter().with_clip_rect(ui.ctx().content_rect()).hline(
+        ui.max_rect().expand(PADDING).x_range(),
+        y,
+        line,
+    );
     ui.horizontal(|ui| {
-        ui.selectable_value(&mut workspace.page, Page::Team, texts.team);
-        ui.selectable_value(&mut workspace.page, Page::Element, texts.element);
+        ui.spacing_mut().item_spacing.x = 16.0;
+        let waiting = workspace.chat.as_ref().map_or(0, |chat| chat.talk.questions.len());
+        let agent = match waiting {
+            0 => texts.agent.to_owned(),
+            _ => format!("{} ({waiting})", texts.agent),
+        };
+        tab(workspace, ui, Page::Team, texts.team);
+        tab(workspace, ui, Page::Element, texts.element);
+        tab(workspace, ui, Page::Agent, &agent);
     });
-    ui.separator();
+    ui.add_space(8.0);
+    if workspace.page == Page::Agent {
+        agent::show(workspace, ui);
+        return;
+    }
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match workspace.page {
         Page::Team => team(workspace, ui),
         Page::Element => element(workspace, ui),
+        Page::Agent => {}
     });
+}
+
+/// The name of a page, with a line under it when it is open.
+fn tab(workspace: &mut Workspace, ui: &mut Ui, page: Page, name: &str) {
+    let is_open = workspace.page == page;
+    let colors = theme::colors(ui.ctx());
+    let ink = if is_open { colors.ink } else { colors.soft_ink };
+    let galley = ui.painter().layout_no_wrap(name.to_owned(), theme::plain(theme::TEXT), ink);
+    let size = Vec2::new(galley.size().x, TAB_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| WidgetInfo::selected(Role::Tab, true, is_open, name));
+    let ink = if response.hovered() || response.has_focus() { colors.ink } else { ink };
+    let place = Align2::LEFT_CENTER.align_size_within_rect(galley.size(), rect);
+    ui.painter().galley_with_override_text_color(place.min, galley, ink);
+    if is_open {
+        let line = Stroke::new(1.5, colors.gold);
+        ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, line);
+    }
+    if response.clicked() {
+        workspace.page = page;
+    }
 }
 
 fn team(workspace: &mut Workspace, ui: &mut Ui) {
@@ -51,7 +96,8 @@ fn team(workspace: &mut Workspace, ui: &mut Ui) {
 fn entry(workspace: &Workspace, ui: &mut Ui, task: &Task) -> bool {
     ui.horizontal(|ui| {
         paint_mark(ui, task.status);
-        let name = ui.link(RichText::new(workspace.texts.task(&task.id)).color(theme::INK));
+        let name = ui
+            .link(RichText::new(workspace.texts.task(&task.id)).color(theme::colors(ui.ctx()).ink));
         ui.label(soft(workspace.texts.role(&task.role)));
         name.on_hover_text(&task.title).clicked()
     })
@@ -77,9 +123,9 @@ fn element(workspace: &mut Workspace, ui: &mut Ui) {
     }
     if let Some(run) = workspace.game.runs.get(&task.id) {
         let (text, color) = if run.passed {
-            (texts.bot_finishes, theme::INK)
+            (texts.bot_finishes, theme::colors(ui.ctx()).ink)
         } else {
-            (texts.bot_fails, theme::RED)
+            (texts.bot_fails, theme::colors(ui.ctx()).red)
         };
         ui.label(
             RichText::new(format!("{text} ({:.1} s). {}", run.seconds, run.reason)).color(color),
@@ -108,6 +154,6 @@ fn list(ui: &mut Ui, title: &str, lines: &[String]) {
     }
 }
 
-fn soft(text: &str) -> RichText {
-    RichText::new(text).color(theme::SOFT_INK)
+pub fn soft(text: &str) -> RichText {
+    RichText::new(text).weak()
 }

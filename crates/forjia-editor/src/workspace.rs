@@ -1,12 +1,14 @@
 //! One open game: what is known about it, and what the person is doing on its board.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use eframe::egui::{Context, Pos2, TextureHandle, TextureOptions};
+use forjia_agent::Installed;
 use forjia_board::{Board, BoardFile, Camera, Edit, Layout, Stroke};
 use forjia_project::{Flow, FlowError, Snapshot, Task};
 
+use crate::agent::Chat;
 use crate::texts::Texts;
 use crate::watch::{News, Watch};
 
@@ -33,10 +35,16 @@ pub enum Page {
     Team,
     /// What is chosen.
     Element,
+    /// The conversation with an agent.
+    Agent,
 }
 
 /// One open game.
 pub struct Workspace {
+    pub root: PathBuf,
+    /// The agents of this computer, or `None` until they have been looked for.
+    pub agents: Option<Vec<Installed>>,
+    pub chat: Option<Chat>,
     pub texts: &'static Texts,
     pub game: Snapshot,
     /// The stages, or `None` until ForjIA answers for the first time.
@@ -68,6 +76,9 @@ impl Workspace {
     /// The game in `root` before anything about it is known.
     pub fn new(root: &Path, texts: &'static Texts) -> Self {
         Self {
+            root: root.to_owned(),
+            agents: None,
+            chat: None,
             texts,
             game: Snapshot::default(),
             stages: None,
@@ -94,6 +105,9 @@ impl Workspace {
         while let Ok(news) = watch.news.try_recv() {
             self.receive(news, context);
         }
+        if let Some(chat) = &mut self.chat {
+            chat.receive_all();
+        }
     }
 
     /// Takes one piece of news.
@@ -107,6 +121,7 @@ impl Workspace {
             }
             News::Board => self.read_board(),
             News::Stages(stages) => self.stages = Some(stages),
+            News::Agents(agents) => self.agents = Some(agents),
             News::Picture(level, picture) => {
                 let texture = context.load_texture(&level, picture, TextureOptions::LINEAR);
                 self.pictures.insert(level, texture);

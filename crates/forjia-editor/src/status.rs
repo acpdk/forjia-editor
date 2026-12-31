@@ -3,27 +3,32 @@
 use eframe::egui::{Color32, Painter, Pos2, Rect, Stroke, Vec2};
 use forjia_project::Status;
 
-use crate::theme;
+use crate::theme::{self, Colors};
 
 /// Radius of a mark next to the text of the window.
 pub const RADIUS: f32 = 3.5;
 const DASHES: u8 = 6;
 
 /// Colour of what is in this state.
-pub fn color(status: Status) -> Color32 {
+pub fn color(colors: &Colors, status: Status) -> Color32 {
     match status {
-        Status::Done => theme::INK,
-        Status::Doing => theme::ORANGE,
-        Status::Review => theme::BLUE,
-        Status::Failed => theme::RED,
-        Status::Todo | Status::Skipped | Status::Handoff | Status::Unknown => theme::SOFT_INK,
+        Status::Done => colors.ink,
+        Status::Doing => colors.gold_mark,
+        Status::Review => colors.blue,
+        Status::Failed => colors.red,
+        Status::Todo | Status::Skipped | Status::Handoff | Status::Unknown => colors.soft_ink,
     }
+}
+
+/// The same colour where it has to be read as text.
+pub fn text_color(colors: &Colors, status: Status) -> Color32 {
+    if status == Status::Doing { colors.gold_text } else { color(colors, status) }
 }
 
 /// Paints the mark: full when done or working, a ring in review, a square when it failed, a ring
 /// of dashes before it starts and a bar when nobody will do it.
 pub fn paint(painter: &Painter, center: Pos2, radius: f32, status: Status) {
-    let color = color(status);
+    let color = color(theme::colors(painter.ctx()), status);
     let line = Stroke::new(radius * 0.45, color);
     match status {
         Status::Done | Status::Doing => {

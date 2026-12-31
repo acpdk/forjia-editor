@@ -11,6 +11,8 @@ Versions are pinned in `Cargo.lock`. `.cargo/config.toml` leaves out releases yo
 | serde-saphyr | Read `game.yaml`, with limits against files that grow when they are read |
 | tempfile | Replace the board file in one step; folders of the tests |
 | image | Read the pictures of the bot, with limits on their size |
+| agent-client-protocol | The protocol of the agents and their processes: the official library |
+| futures | Wait for an agent and for the person at the same time |
 | rfd | The window of each system to choose a folder |
 | sys-locale | The language of the system |
 | clap | Command line |

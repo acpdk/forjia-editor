@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 clap.workspace = true
 eframe.workspace = true
+forjia-agent.workspace = true
 forjia-board.workspace = true
 forjia-project.workspace = true
 image.workspace = true
@@ -19,6 +20,8 @@ rfd.workspace = true
 sys-locale.workspace = true
 
 [dev-dependencies]
+forjia-agent = { workspace = true, features = ["pretend"] }
 egui_kittest.workspace = true
+futures.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

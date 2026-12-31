@@ -29,7 +29,7 @@ pub fn show(workspace: &mut Workspace, ui: &mut Ui) {
     move_camera(workspace, ui, &background);
     paint_grid(workspace, &painter, screen);
     if workspace.game.plan.tasks.is_empty() {
-        let ink = (theme::plain(theme::TEXT), theme::SOFT_INK);
+        let ink = (theme::plain(theme::TEXT), theme::colors(painter.ctx()).soft_ink);
         card::line(&painter, screen, egui::Align2::CENTER_CENTER, workspace.texts.no_plan, ink);
     }
     paint_headings(workspace, &painter);
@@ -88,7 +88,7 @@ fn paint_grid(workspace: &Workspace, painter: &Painter, screen: Rect) {
             painter.rect_filled(
                 Rect::from_center_size(Pos2::new(x, y), Vec2::splat(1.5)),
                 0.0,
-                theme::GRID,
+                theme::colors(painter.ctx()).grid,
             );
             x += step;
         }
@@ -103,7 +103,13 @@ fn paint_headings(workspace: &Workspace, painter: &Painter) {
         let place = Rect::from_min_size(heading.place, Vec2::new(860.0, 20.0));
         let font = theme::strong(14.0 * workspace.camera.zoom());
         let place = workspace.camera.rect_to_screen(place);
-        card::line(painter, place, egui::Align2::LEFT_CENTER, name, (font, theme::INK));
+        card::line(
+            painter,
+            place,
+            egui::Align2::LEFT_CENTER,
+            name,
+            (font, theme::colors(painter.ctx()).ink),
+        );
     }
 }
 
@@ -151,7 +157,10 @@ fn answer(workspace: &mut Workspace, card: &Card, place: Pos2, response: &Respon
 }
 
 fn paint_strokes(workspace: &Workspace, painter: &Painter) {
-    let line = egui::Stroke::new(1.8 * workspace.camera.zoom().max(0.4), theme::SOFT_INK);
+    let line = egui::Stroke::new(
+        1.8 * workspace.camera.zoom().max(0.4),
+        theme::colors(painter.ctx()).soft_ink,
+    );
     let now = workspace.drawing.iter();
     for stroke in workspace.board_file.strokes().iter().chain(now) {
         let points: Vec<Pos2> = stroke
