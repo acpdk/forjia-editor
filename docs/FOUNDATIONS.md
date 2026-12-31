@@ -33,7 +33,7 @@ agents are closed. There has been no external security audit.
 |---|---|---|
 | Sign-off | `ci-fast` | A person answers for each pull request |
 | `scripts/check_repository.py` | `ci-fast` | Every guarantee names a test, every debt row named exists, no code file over 1,500 lines, no hidden characters |
-| Tests in an optimized build, and `cargo mutants` on the lines that change below the window | `ci-full` | The same behaviour in what people run; a line without a test that notices its mistakes |
+| Tests in an optimized build, and `cargo mutants` on the lines that change below the window | `ci-full`; by hand, on every line that a branch changes | The same behaviour in what people run; a line without a test that notices its mistakes |
 | `cargo mutants` on all that is below the window | `ci-full`, every night | The same, for the code that was already there |
 | `.github/scripts/contribution-gate.mjs` | `contribution-gate`, every 15 minutes | Closes a pull request from outside that misses the minimum of [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | `.github/scripts/settings.mjs` | `settings`, every day | The settings of the repository on GitHub are those that its files rely on |
