@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 use eframe::egui::ColorImage;
 use forjia_agent::{Installed, find_installed};
 use forjia_board::Board;
-use forjia_project::{Flow, FlowError, OpenError, Reader, Snapshot, read_flow};
+use forjia_project::{Flow, FlowError, OpenError, Reader, Snapshot, program_folders, read_flow};
 use image::{ImageReader, Limits};
 
 const FILES_EVERY: Duration = Duration::from_secs(1);
@@ -136,7 +136,7 @@ impl Files {
                 return false;
             }
         }
-        let agents = find_installed();
+        let agents = find_installed(&program_folders());
         if self.last_agents.as_ref() != Some(&agents) {
             self.last_agents = Some(agents.clone());
             if !outbox.send(News::Agents(agents)) {

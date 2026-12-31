@@ -49,6 +49,7 @@ The stages need the `forjia` command. Without it the rest works and the window s
 
 ```sh
 sh scripts/ci.sh fast   # format, lint, documentation and tests; needs Linux and a graphics driver
+sh scripts/ci.sh full   # tests in an optimized build, and mistakes put on purpose; needs cargo-mutants and cargo-nextest
 sh scripts/ci.sh crates # vulnerabilities, licences and unused crates; needs cargo-deny and cargo-machete
 ```
 
@@ -61,7 +62,7 @@ sh scripts/ci.sh crates # vulnerabilities, licences and unused crates; needs car
 | `crates/forjia-agent` | Talks with an agent over the Agent Client Protocol |
 | `crates/forjia-editor` | The window |
 | `examples/moss-and-key` | A small game in the middle of its production, for tests |
-| `docs/` | [Architecture](docs/architecture.md), [foundations](docs/FOUNDATIONS.md), [guarantees](docs/guarantees.md), [debt](docs/debt.md), [roadmap](docs/roadmap.md), [dependencies](docs/dependencies.md) |
+| `docs/` | [Architecture](docs/architecture.md), [foundations](docs/FOUNDATIONS.md), [guarantees](docs/guarantees.md), [debt](docs/debt/), [roadmap](docs/roadmap.md), [dependencies](docs/dependencies.md) |
 
 ## Licence
 

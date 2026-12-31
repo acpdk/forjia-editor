@@ -1,3 +1,4 @@
 /target
 __pycache__/
 *.snap.new.png
+mutants.out*/

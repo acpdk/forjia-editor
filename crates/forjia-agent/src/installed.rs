@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use forjia_project::{find_program, program_folders};
+use forjia_project::find_program;
 
 /// An agent that the editor knows how to start.
 struct Known {
@@ -50,16 +50,15 @@ pub fn known_names() -> impl Iterator<Item = &'static str> {
     KNOWN.iter().map(|known| known.name)
 }
 
-/// The agents of this computer that the editor knows, by name.
-pub fn find_installed() -> Vec<Installed> {
-    let folders = program_folders();
+/// The agents that the editor knows and that are in one of `folders`, by name.
+pub fn find_installed(folders: &[PathBuf]) -> Vec<Installed> {
     KNOWN
         .iter()
         .filter_map(|known| {
             let own = |text: &&str| (*text).to_owned();
             Some(Installed {
                 name: known.name.to_owned(),
-                program: find_program(&folders, known.program)?,
+                program: find_program(folders, known.program)?,
                 arguments: known.arguments.iter().map(own).collect(),
                 environment: known.environment.iter().map(|(k, v)| (own(k), own(v))).collect(),
             })
@@ -102,6 +101,24 @@ mod tests {
     use std::fs;
 
     use super::*;
+
+    #[test]
+    fn the_agents_of_this_computer_are_told_from_those_it_could_have() {
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().join(if cfg!(windows) { "opencode.cmd" } else { "opencode" });
+        fs::write(&program, "").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let found = find_installed(&[folder.path().to_owned()]);
+        let [agent] = &found[..] else { panic!("one agent: {found:?}") };
+        assert_eq!((agent.name.as_str(), &agent.program), ("OpenCode", &program));
+        assert!(agent.arguments.contains(&"acp".to_owned()));
+        assert!(agent.environment.iter().any(|(_, rule)| rule.contains("ask")));
+        assert!(known_names().count() > 1 && known_names().any(|name| name == "OpenCode"));
+    }
 
     #[test]
     fn the_orders_that_a_game_brings_for_agents_are_found() {

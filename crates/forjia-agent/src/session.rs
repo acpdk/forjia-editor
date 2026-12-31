@@ -119,7 +119,7 @@ impl Session {
     }
 
     /// A session without an agent, for tests: what it says and what it is asked.
-    #[cfg(feature = "pretend")]
+    #[cfg(any(test, feature = "pretend"))]
     pub fn pretend() -> (Self, mpsc::SyncSender<Event>, UnboundedReceiver<Order>) {
         let (send, events) = mpsc::sync_channel(MAX_EVENTS);
         let (orders, on_order) = unbounded();
