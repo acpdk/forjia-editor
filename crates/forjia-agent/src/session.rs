@@ -3,8 +3,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
@@ -15,8 +16,10 @@ use agent_client_protocol::v1::schema::{
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{AcpAgent, AcpAgentConfig, Agent, Client, ConnectTo, Error};
+use async_io::Timer;
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures::channel::oneshot;
 use futures::future::{Either, select};
 
 use crate::installed::Installed;
@@ -32,6 +35,11 @@ pub enum Order {
     /// Leave the request.
     Stop,
 }
+
+/// Time that an agent has to leave by itself once it is closed. After it, it is killed.
+const TIME_TO_LEAVE: Duration = Duration::from_secs(3);
+/// Events that wait for the window. An agent that says more in the meantime has to wait too.
+const MAX_EVENTS: usize = 1_000;
 
 /// An agent that is running. Dropping it ends the agent.
 pub struct Session {
@@ -54,7 +62,7 @@ impl Session {
         root: &Path,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Self {
-        let (send, events) = mpsc::channel();
+        let (send, events) = mpsc::sync_channel(MAX_EVENTS);
         let (orders, on_order) = unbounded();
         let root = root.to_owned();
         let outbox = Outbox(Arc::new(move |event| {
@@ -63,7 +71,18 @@ impl Session {
             wake();
         }));
         let thread = thread::spawn(move || {
-            let result = futures::executor::block_on(talk(agent, root, on_order, &outbox));
+            let (leaving, on_leaving) = oneshot::channel();
+            let talk = Box::pin(talk(agent, root, on_order, &outbox, leaving));
+            let late = Box::pin(async {
+                // It never says anything: it is dropped when the conversation ends.
+                on_leaving.await.ok();
+                Timer::after(TIME_TO_LEAVE).await;
+            });
+            let result = match futures::executor::block_on(select(late, talk)) {
+                // Dropping the conversation kills the agent and what it started.
+                Either::Left(_) => Ok(()),
+                Either::Right((result, _)) => result,
+            };
             outbox.send(Event::Closed(result.err().map(|error| words_of(&error))));
         });
         Self { events, orders, thread: Some(thread) }
@@ -71,8 +90,8 @@ impl Session {
 
     /// A session without an agent, for tests: what it says and what it is asked.
     #[cfg(feature = "pretend")]
-    pub fn pretend() -> (Self, mpsc::Sender<Event>, UnboundedReceiver<Order>) {
-        let (send, events) = mpsc::channel();
+    pub fn pretend() -> (Self, mpsc::SyncSender<Event>, UnboundedReceiver<Order>) {
+        let (send, events) = mpsc::sync_channel(MAX_EVENTS);
         let (orders, on_order) = unbounded();
         (Self { events, orders, thread: None }, send, on_order)
     }
@@ -92,18 +111,36 @@ impl Session {
         self.order(Order::Stop);
     }
 
-    /// Ends the agent and waits until it is gone, which takes at most a few seconds.
-    pub fn finish(mut self) {
+    /// Starts to end the agent. It is gone when what this returns is over, in a little more than
+    /// three seconds at most.
+    pub fn close(self) -> Closing {
         self.orders.close_channel();
-        if let Some(thread) = self.thread.take() {
-            // The thread fails only by a mistake in it, and nothing is left to do about it here.
-            drop(thread.join());
-        }
+        Closing(self.thread)
     }
 
     fn order(&self, order: Order) {
         // It fails only when the agent is gone, which `Event::Closed` tells.
         drop(self.orders.unbounded_send(order));
+    }
+}
+
+/// An agent that is ending. The program has to wait for it before it ends too, or the agent could go
+/// on alone.
+#[must_use]
+pub struct Closing(Option<JoinHandle<()>>);
+
+impl Closing {
+    /// Whether the agent is gone.
+    pub fn is_over(&self) -> bool {
+        self.0.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
+    /// Waits until the agent is gone.
+    pub fn wait(self) {
+        if let Some(thread) = self.0 {
+            // The thread fails only by a mistake in it, and nothing is left to do about it here.
+            drop(thread.join());
+        }
     }
 }
 
@@ -118,32 +155,56 @@ impl Outbox {
 
 /// Questions that the person has not answered, by number.
 #[derive(Clone, Default)]
-struct Waiting(Arc<Mutex<Numbered>>);
+struct Waiting(Arc<Mutex<Questions>>);
 
-/// The last number given, and what waits by its number.
-type Numbered = (u64, BTreeMap<u64, Responder<RequestPermissionResponse>>);
+#[derive(Default)]
+struct Questions {
+    /// The last number given.
+    last: u64,
+    by_number: BTreeMap<u64, Responder<RequestPermissionResponse>>,
+    /// Whether the person has stopped the request, so nothing more is put to them.
+    is_stopped: bool,
+}
 
 impl Waiting {
-    fn add(&self, responder: Responder<RequestPermissionResponse>) -> u64 {
-        let mut waiting = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        waiting.0 = waiting.0.saturating_add(1);
-        let id = waiting.0;
-        waiting.1.insert(id, responder);
-        id
+    fn lock(&self) -> MutexGuard<'_, Questions> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keeps a question and gives its number, or refuses it if the request was stopped.
+    fn add(&self, responder: Responder<RequestPermissionResponse>) -> Result<Option<u64>, Error> {
+        let mut questions = self.lock();
+        if questions.is_stopped {
+            drop(questions);
+            refuse(responder)?;
+            return Ok(None);
+        }
+        questions.last = questions.last.saturating_add(1);
+        let id = questions.last;
+        questions.by_number.insert(id, responder);
+        Ok(Some(id))
     }
 
     fn take(&self, id: u64) -> Option<Responder<RequestPermissionResponse>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).1.remove(&id)
+        self.lock().by_number.remove(&id)
     }
 
-    fn cancel_all(&self) -> Result<(), Error> {
-        let waiting = std::mem::take(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner).1);
-        for responder in waiting.into_values() {
-            responder
-                .respond(RequestPermissionResponse::new(RequestPermissionOutcome::Cancelled))?;
-        }
-        Ok(())
+    fn start(&self) {
+        self.lock().is_stopped = false;
     }
+
+    /// Refuses what waits and, until the next request, whatever comes.
+    fn stop(&self) -> Result<(), Error> {
+        let mut questions = self.lock();
+        questions.is_stopped = true;
+        let waiting = std::mem::take(&mut questions.by_number);
+        drop(questions);
+        waiting.into_values().try_for_each(refuse)
+    }
+}
+
+fn refuse(responder: Responder<RequestPermissionResponse>) -> Result<(), Error> {
+    responder.respond(RequestPermissionResponse::new(RequestPermissionOutcome::Cancelled))
 }
 
 async fn talk(
@@ -151,6 +212,7 @@ async fn talk(
     root: PathBuf,
     orders: UnboundedReceiver<Order>,
     outbox: &Outbox,
+    leaving: oneshot::Sender<()>,
 ) -> Result<(), Error> {
     let waiting = Waiting::default();
     let (on_update, on_question, asked) = (outbox.clone(), outbox.clone(), waiting.clone());
@@ -170,16 +232,14 @@ async fn talk(
                 let answers = request.options.into_iter().filter_map(answer_of).collect();
                 let step = step_of(request.tool_call);
                 let withdrawn = responder.cancellation();
-                let id = asked.add(responder);
+                let Some(id) = asked.add(responder)? else { return Ok(()) };
                 on_question.send(Event::Question(Question { id, step, answers }));
                 let (asked, on_question) = (asked.clone(), on_question.clone());
                 connection.spawn(async move {
                     withdrawn.cancelled().await;
                     if let Some(responder) = asked.take(id) {
                         on_question.send(Event::QuestionGone(id));
-                        responder.respond(RequestPermissionResponse::new(
-                            RequestPermissionOutcome::Cancelled,
-                        ))?;
+                        refuse(responder)?;
                     }
                     Ok(())
                 })
@@ -188,7 +248,9 @@ async fn talk(
         )
         .connect_with(agent, async move |connection: ConnectionTo<Agent>| {
             let driver = Driver { connection, waiting, outbox: outbox.clone() };
-            driver.run(root, orders).await
+            let result = driver.run(root, orders).await;
+            drop(leaving);
+            result
         })
         .await
 }
@@ -234,12 +296,13 @@ impl Driver {
     fn obey(&self, order: Order, session: &SessionId) -> Result<(), Error> {
         match order {
             Order::Ask(text) => {
+                self.waiting.start();
                 let words = vec![ContentBlock::Text(TextContent::new(text))];
                 let (outbox, waiting) = (self.outbox.clone(), self.waiting.clone());
                 self.connection
                     .send_request(PromptRequest::new(session.clone(), words))
                     .on_receiving_result(async move |result: Result<PromptResponse, Error>| {
-                        waiting.cancel_all()?;
+                        waiting.stop()?;
                         let end = match result {
                             Ok(response) => turn_end_of(response.stop_reason),
                             Err(error) => TurnEnd::Failed(words_of(&error)),
@@ -257,8 +320,8 @@ impl Driver {
                 ))
             }
             Order::Stop => {
-                self.connection.send_notification(CancelNotification::new(session.clone()))?;
-                self.waiting.cancel_all()
+                self.waiting.stop()?;
+                self.connection.send_notification(CancelNotification::new(session.clone()))
             }
         }
     }
@@ -278,158 +341,4 @@ fn words_of(error: &Error) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use agent_client_protocol::v1::schema::{
-        ContentChunk, NewSessionResponse, PermissionOption, PermissionOptionKind, SessionUpdate,
-        StopReason, ToolCallUpdate, ToolCallUpdateFields,
-    };
-
-    use super::*;
-    use crate::wire::AnswerKind;
-
-    const LONG: Duration = Duration::from_secs(20);
-
-    /// An agent that asks before it does anything, says what it was answered and ends.
-    fn careful_agent() -> impl ConnectTo<Client> + 'static {
-        Agent
-            .v1()
-            .on_receive_request(
-                async |hello: InitializeRequest, responder, _| {
-                    responder.respond(InitializeResponse::new(hello.protocol_version))
-                },
-                agent_client_protocol::on_receive_request!(),
-            )
-            .on_receive_request(
-                async |_: NewSessionRequest, responder, _| {
-                    responder.respond(NewSessionResponse::new("one"))
-                },
-                agent_client_protocol::on_receive_request!(),
-            )
-            .on_receive_request(
-                async |request: PromptRequest, responder, connection: ConnectionTo<Client>| {
-                    let client = connection.clone();
-                    connection.spawn(async move {
-                        let session = request.session_id;
-                        let fields = ToolCallUpdateFields::new().title("Delete the level");
-                        let options = [
-                            ("yes", PermissionOptionKind::AllowOnce),
-                            ("no", PermissionOptionKind::RejectOnce),
-                        ]
-                        .map(|(id, kind)| PermissionOption::new(id, id, kind));
-                        let question = RequestPermissionRequest::new(
-                            session.clone(),
-                            ToolCallUpdate::new("step", fields),
-                            options.to_vec(),
-                        );
-                        let answer = client.send_request(question).block_task().await?;
-                        let RequestPermissionOutcome::Selected(chosen) = answer.outcome else {
-                            return responder.respond(PromptResponse::new(StopReason::Cancelled));
-                        };
-                        let words = TextContent::new(chosen.option_id.to_string());
-                        let chunk = ContentChunk::new(ContentBlock::Text(words));
-                        client.send_notification(SessionNotification::new(
-                            session,
-                            SessionUpdate::AgentMessageChunk(chunk),
-                        ))?;
-                        responder.respond(PromptResponse::new(StopReason::EndTurn))
-                    })
-                },
-                agent_client_protocol::on_receive_request!(),
-            )
-    }
-
-    fn next(session: &Session) -> Event {
-        session.events.recv_timeout(LONG).unwrap()
-    }
-
-    fn asked() -> (Session, Question) {
-        let session = Session::start_with(careful_agent(), &std::env::temp_dir(), || {});
-        assert_eq!(next(&session), Event::Ready);
-        session.ask("make it shorter");
-        let Event::Question(question) = next(&session) else { panic!("a question") };
-        (session, question)
-    }
-
-    #[test]
-    fn nothing_is_answered_until_the_person_does() {
-        let (session, question) = asked();
-        assert_eq!(question.step.title.as_deref(), Some("Delete the level"));
-        let kinds: Vec<AnswerKind> = question.answers.iter().map(|answer| answer.kind).collect();
-        assert_eq!(kinds, [AnswerKind::Allow, AnswerKind::Refuse]);
-        assert!(session.events.recv_timeout(Duration::from_millis(300)).is_err());
-
-        session.answer(question.id, "no");
-        assert_eq!(next(&session), Event::QuestionGone(question.id));
-        assert_eq!(next(&session), Event::Words("no".into()));
-        assert_eq!(next(&session), Event::TurnEnded(TurnEnd::Done));
-        // It is too late for another answer, and the next request is still served.
-        session.answer(question.id, "yes");
-        session.ask("again");
-        assert!(matches!(next(&session), Event::Question(_)));
-    }
-
-    #[test]
-    fn stopping_refuses_what_was_waiting() {
-        let (session, _) = asked();
-        session.stop();
-        assert_eq!(next(&session), Event::TurnEnded(TurnEnd::Stopped));
-    }
-
-    fn program(name: &str, arguments: &[&str]) -> Installed {
-        Installed {
-            name: name.into(),
-            program: name.into(),
-            arguments: arguments.iter().map(|text| (*text).to_owned()).collect(),
-            environment: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn an_agent_that_cannot_start_says_why() {
-        let agent = program("no-such-program-as-this", &[]);
-        let session = Session::start(agent, &std::env::temp_dir(), || {});
-        let Event::Closed(Some(why)) = next(&session) else { panic!("a reason") };
-        assert!(!why.is_empty());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn an_agent_that_dies_tells_its_last_words() {
-        let agent = program("/bin/sh", &["-c", "echo you have to sign in >&2; exit 3"]);
-        let session = Session::start(agent, &std::env::temp_dir(), || {});
-        let Event::Closed(Some(why)) = next(&session) else { panic!("a reason") };
-        assert!(why.contains("you have to sign in"), "{why}");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn closing_ends_an_agent_that_never_answers_and_what_it_started() {
-        let folder = tempfile::tempdir().unwrap();
-        let note = folder.path().join("pid");
-        let script = format!("sleep 60 & echo $! > {}; wait", note.display());
-        let session = Session::start(program("/bin/sh", &["-c", &script]), folder.path(), || {});
-        let start = std::time::Instant::now();
-        let child = loop {
-            match std::fs::read_to_string(&note) {
-                Ok(text) if text.ends_with('\n') => break text.trim().to_owned(),
-                _ => assert!(start.elapsed() < LONG),
-            }
-            thread::sleep(Duration::from_millis(10));
-        };
-        session.finish();
-        let is_running = || {
-            std::process::Command::new("kill")
-                .args(["-0", &child])
-                .stderr(std::process::Stdio::null())
-                .status()
-                .unwrap()
-                .success()
-        };
-        while is_running() {
-            assert!(start.elapsed() < LONG, "what the agent started is still running");
-            thread::sleep(Duration::from_millis(10));
-        }
-    }
-}
+mod tests;

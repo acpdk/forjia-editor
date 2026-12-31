@@ -6,7 +6,10 @@ use agent_client_protocol::v1::schema::{
 };
 use serde_json::Value;
 
-use crate::text::{append, clean, one_line};
+use crate::text::{append, clean, one_line, short};
+
+/// Letters of the name of an answer, which is a button.
+const MAX_NAME: usize = 80;
 
 /// Something that an agent did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,8 +68,10 @@ pub struct StepChange {
     pub title: Option<String>,
     /// How it goes.
     pub state: Option<StepState>,
-    /// The command, the change to a file or whatever it was asked to do.
-    pub detail: Option<String>,
+    /// The changes to files, and anything else that the agent shows of it.
+    pub shown: Option<String>,
+    /// All that the tool was given, such as a command.
+    pub input: Option<String>,
 }
 
 /// What an answer does.
@@ -115,7 +120,8 @@ pub fn event_of(update: SessionUpdate) -> Option<Event> {
             id: call.tool_call_id.to_string(),
             title: Some(one_line(&call.title)),
             state: Some(state_of(call.status)),
-            detail: detail_of(call.raw_input.as_ref(), &call.content),
+            shown: shown_of(&call.content),
+            input: call.raw_input.as_ref().and_then(input_of),
         })),
         SessionUpdate::ToolCallUpdate(change) => Some(Event::Step(step_of(change))),
         _ => None,
@@ -129,7 +135,8 @@ pub fn step_of(change: ToolCallUpdate) -> StepChange {
         id: change.tool_call_id.to_string(),
         title: fields.title.map(|title| one_line(&title)),
         state: fields.status.map(state_of),
-        detail: detail_of(fields.raw_input.as_ref(), &fields.content.unwrap_or_default()),
+        shown: shown_of(&fields.content.unwrap_or_default()),
+        input: fields.raw_input.as_ref().and_then(input_of),
     }
 }
 
@@ -142,7 +149,11 @@ pub fn answer_of(option: PermissionOption) -> Option<Answer> {
         PermissionOptionKind::RejectAlways => AnswerKind::RefuseAlways,
         _ => return None,
     };
-    Some(Answer { id: option.option_id.to_string(), name: one_line(&option.name), kind })
+    Some(Answer {
+        id: option.option_id.to_string(),
+        name: short(&one_line(&option.name), MAX_NAME),
+        kind,
+    })
 }
 
 /// How a request ended.
@@ -164,38 +175,44 @@ fn state_of(status: ToolCallStatus) -> StepState {
     }
 }
 
-/// What a person has to see before saying yes: the whole input of the tool and the changes to files.
-fn detail_of(input: Option<&Value>, content: &[ToolCallContent]) -> Option<String> {
-    let mut detail = String::new();
+/// What the agent shows of a step. Nothing is left out without a mark.
+fn shown_of(content: &[ToolCallContent]) -> Option<String> {
+    let mut shown = String::new();
     for part in content {
-        if let ToolCallContent::Diff(diff) = part {
-            append(&mut detail, &format!("{}\n", diff.path.display()));
-            append(&mut detail, &marked('-', diff.old_text.as_deref().unwrap_or_default()));
-            append(&mut detail, &marked('+', &diff.new_text));
+        match part {
+            ToolCallContent::Diff(diff) => {
+                append(&mut shown, &format!("{}\n", diff.path.display()));
+                append(&mut shown, &marked('-', diff.old_text.as_deref().unwrap_or_default()));
+                append(&mut shown, &marked('+', &diff.new_text));
+            }
+            ToolCallContent::Content(content) => match &content.content {
+                ContentBlock::Text(text) => append(&mut shown, &format!("{}\n", text.text)),
+                _ => append(&mut shown, NOT_TEXT),
+            },
+            _ => append(&mut shown, NOT_TEXT),
         }
     }
-    if detail.is_empty() {
-        detail = input.map(input_text).unwrap_or_default();
-    }
-    (!detail.is_empty()).then_some(detail)
+    (!shown.is_empty()).then_some(shown)
 }
+
+/// In the place of a picture, a terminal or anything else that is no text.
+const NOT_TEXT: &str = "[?]\n";
 
 fn marked(mark: char, text: &str) -> String {
     text.lines().map(|line| format!("{mark} {line}\n")).collect()
 }
 
 /// `command: ls` for each field, which reads better than JSON and leaves nothing out.
-fn input_text(input: &Value) -> String {
+fn input_of(input: &Value) -> Option<String> {
     let text = |value: &Value| value.as_str().map_or_else(|| value.to_string(), str::to_owned);
-    match input {
+    let whole = match input {
         Value::Null => String::new(),
         Value::Object(fields) => {
-            let lines: Vec<String> =
-                fields.iter().map(|(name, value)| format!("{name}: {}", text(value))).collect();
-            clean(&lines.join("\n"))
+            fields.iter().map(|(name, value)| format!("{name}: {}\n", text(value))).collect()
         }
-        other => clean(&text(other)),
-    }
+        other => text(other),
+    };
+    (!whole.is_empty()).then(|| clean(&whole))
 }
 
 #[cfg(test)]
@@ -215,18 +232,24 @@ mod tests {
             "kind": "execute", "status": "pending",
             "rawInput": {"command": "cargo test", "cwd": "/tmp", "limit": 3}}));
         let Some(Event::Step(step)) = step else { panic!("a step") };
-        assert_eq!(step.title.as_deref(), Some("Run it"));
-        assert_eq!(step.detail.as_deref(), Some("command: cargo test\ncwd: /tmp\nlimit: 3"));
+        assert_eq!(step.title.as_deref(), Some("Run \u{21b5} it"));
+        assert_eq!(step.input.as_deref(), Some("command: cargo test\ncwd: /tmp\nlimit: 3\n"));
         assert_eq!(step.state, Some(StepState::Waiting));
     }
 
     #[test]
     fn a_change_to_a_file_shows_what_goes_and_what_comes() {
         let step = event(json!({"sessionUpdate": "tool_call_update", "toolCallId": "1",
-            "status": "completed", "content": [
+            "status": "completed", "rawInput": {"then": "ls"}, "content": [
+                {"type": "content", "content": {"type": "text", "text": "and rm b"}},
+                {"type": "terminal", "terminalId": "t"},
                 {"type": "diff", "path": "/g/game.yaml", "oldText": "a: 1", "newText": "a: 2\nb: 3"}]}));
         let Some(Event::Step(step)) = step else { panic!("a step") };
-        assert_eq!(step.detail.as_deref(), Some("/g/game.yaml\n- a: 1\n+ a: 2\n+ b: 3\n"));
+        assert_eq!(
+            step.shown.as_deref(),
+            Some("and rm b\n[?]\n/g/game.yaml\n- a: 1\n+ a: 2\n+ b: 3\n")
+        );
+        assert_eq!(step.input.as_deref(), Some("then: ls\n"), "the change does not hide it");
         assert_eq!((step.title, step.state), (None, Some(StepState::Done)));
     }
 

@@ -34,9 +34,19 @@ Dropping the `Watch` of a game ends both.
 
 `installed.rs` lists the agents that the editor knows and how each starts. They are looked for in the
 `PATH` and in the folders where installers leave them. Each uses its own account and settings, except
-that those which would change files without asking are told to ask. `session.rs` speaks the protocol,
-`wire.rs` takes out of it what a person needs and `conversation.rs` keeps it, with limits. A question
-of the agent waits until the person answers; closing the conversation ends the agent.
+that those which would change files without asking are told to ask. The settings that a game brings
+can undo that, or start programs, so the editor names them and asks the person before it starts the
+agent.
+
+`session.rs` speaks the protocol, `wire.rs` takes out of it what a person needs and
+`conversation.rs` keeps it, with limits. A question of the agent waits until the person answers;
+closing the conversation ends the agent, which has three seconds to leave before it is killed. The
+window waits for every agent that it closed before it ends.
+
+An agent may try to get a yes to something that the person has not read. So a question shows its title
+and all that the tool was given, nothing runs past the side of the window, and it can be allowed only
+once its end was in sight. The buttons of each question do nothing for the first moment, so a second
+click never answers the next one.
 
 ## The board file
 

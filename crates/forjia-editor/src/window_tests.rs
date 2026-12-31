@@ -2,14 +2,12 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::Sender;
 
-use eframe::egui::{Key, Modifiers, Pos2, Role, Theme, Vec2};
+use eframe::egui::{self, Key, Modifiers, Pos2, Role, Theme, Vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use forjia_agent::{Answer, AnswerKind, Event, Order, Question, Session, StepChange, StepState};
+use forjia_agent::{Event, Session};
 use forjia_project::{Flow, FlowError, Reader};
-use futures::channel::mpsc::UnboundedReceiver;
 use tempfile::TempDir;
 
 use crate::agent::Chat;
@@ -18,6 +16,10 @@ use crate::texts::Language;
 use crate::theme;
 use crate::watch::News;
 use crate::workspace::{Page, Tool, Workspace};
+
+mod agent;
+
+use agent::{hear, question, window_with_agent};
 
 const SIZE: Vec2 = Vec2::new(1440.0, 900.0);
 
@@ -33,8 +35,11 @@ fn window() -> (TempDir, Harness<'static, Workspace>) {
 fn window_in(language: Language) -> (TempDir, Harness<'static, Workspace>) {
     let folder = tempfile::tempdir().unwrap();
     let workspace = Workspace::new(folder.path(), language.texts());
-    let mut window =
-        Harness::builder().with_size(SIZE).with_context_setup(theme::apply).build_ui_state(
+    let mut window = Harness::builder()
+        .with_size(SIZE)
+        .with_step_dt(0.1)
+        .with_context_setup(theme::apply)
+        .build_ui_state(
             |ui, workspace| {
                 show_workspace(workspace, ui);
             },
@@ -164,86 +169,6 @@ fn a_folder_that_is_no_game_says_why() {
     window.state_mut().open(folder.path(), &context);
     window.run();
     assert!(window.query_by_label_contains("no game.yaml in this folder").is_some());
-}
-
-fn question(id: u64, detail: &str) -> Event {
-    let answer =
-        |id: &str, kind| Answer { id: id.into(), name: format!("{id} of the agent"), kind };
-    Event::Question(Question {
-        id,
-        step: StepChange {
-            id: "step".into(),
-            title: Some("Edit level 4".into()),
-            state: Some(StepState::Waiting),
-            detail: Some(detail.into()),
-        },
-        answers: vec![
-            answer("once", AnswerKind::Allow),
-            answer("always", AnswerKind::AllowAlways),
-            answer("no", AnswerKind::Refuse),
-        ],
-    })
-}
-
-/// The page of a pretend agent that is ready.
-fn window_with_agent(
-    language: Language,
-) -> (TempDir, Harness<'static, Workspace>, Sender<Event>, UnboundedReceiver<Order>) {
-    let (folder, mut window) = window_in(language);
-    let (session, says, asked) = Session::pretend();
-    window.state_mut().chat = Some(Chat::with("Pretend".into(), session));
-    window.state_mut().page = Page::Agent;
-    says.send(Event::Ready).unwrap();
-    hear(&mut window);
-    (folder, window, says, asked)
-}
-
-fn hear(window: &mut Harness<'_, Workspace>) {
-    window.state_mut().chat.as_mut().unwrap().receive_all();
-    window.run();
-}
-
-#[test]
-fn a_person_asks_and_answers_with_what_the_agent_wants_to_do_in_sight() {
-    let (_folder, mut window, says, mut asked) = window_with_agent(Language::Es);
-    let field = window.get_by_role(Role::MultilineTextInput);
-    field.focus();
-    field.type_text("más corto, vale?");
-    window.run();
-    // The keys of the tools are letters while the person writes.
-    assert_eq!(window.state().tool, Tool::Select);
-    window.key_press(Key::Enter);
-    window.run();
-    assert_eq!(asked.try_recv().unwrap(), Order::Ask("más corto, vale?".into()));
-
-    says.send(question(1, "/juego/level-04.json\n- a\n+ b")).unwrap();
-    says.send(question(2, "command: rm level-05.json")).unwrap();
-    hear(&mut window);
-    window.get_by_label("/juego/level-04.json\n- a\n+ b");
-    assert!(asked.try_recv().is_err(), "nothing is answered by itself");
-    // What reaches further than this time is told in the words of the agent.
-    window.get_by_label("always of the agent");
-    window.get_by_label("Rechazar").click();
-    window.run();
-    assert_eq!(asked.try_recv().unwrap(), Order::Answer(1, "no".into()));
-    window.get_by_label("command: rm level-05.json");
-    window.get_by_label("Parar").click();
-    window.run();
-    assert_eq!(asked.try_recv().unwrap(), Order::Stop);
-    assert!(window.query_by_label("Permitir").is_none());
-}
-
-#[test]
-fn an_agent_that_closes_says_why_and_leaves_the_conversation() {
-    let (_folder, mut window, says, _asked) = window_with_agent(Language::En);
-    says.send(Event::Words("Hello".into())).unwrap();
-    says.send(Event::Closed(Some("sign in first".into()))).unwrap();
-    hear(&mut window);
-    window.get_by_label("Hello");
-    window.get_by_label("sign in first");
-    window.get_by_label("Close").click();
-    window.run();
-    assert!(window.state().chat.is_none());
 }
 
 /// Needs a graphics driver, which on a computer without one can be lavapipe.

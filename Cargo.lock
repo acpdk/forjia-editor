@@ -1415,6 +1415,8 @@ name = "forjia-agent"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
+ "async-io",
+ "forjia-project",
  "futures",
  "serde_json",
  "tempfile",

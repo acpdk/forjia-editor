@@ -4,11 +4,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{Context, Pos2, TextureHandle, TextureOptions};
-use forjia_agent::Installed;
+use forjia_agent::{Closing, Installed};
 use forjia_board::{Board, BoardFile, Camera, Edit, Layout, Stroke};
 use forjia_project::{Flow, FlowError, Snapshot, Task};
 
-use crate::agent::Chat;
+use crate::agent::{Chat, Doubt};
 use crate::texts::Texts;
 use crate::watch::{News, Watch};
 
@@ -45,6 +45,10 @@ pub struct Workspace {
     /// The agents of this computer, or `None` until they have been looked for.
     pub agents: Option<Vec<Installed>>,
     pub chat: Option<Chat>,
+    /// An agent that waits for the person to say whether they trust the game.
+    pub doubt: Option<Doubt>,
+    /// Agents that are ending.
+    closing: Vec<Closing>,
     pub texts: &'static Texts,
     pub game: Snapshot,
     /// The stages, or `None` until ForjIA answers for the first time.
@@ -76,9 +80,12 @@ impl Workspace {
     /// The game in `root` before anything about it is known.
     pub fn new(root: &Path, texts: &'static Texts) -> Self {
         Self {
-            root: root.to_owned(),
+            // Agents need the whole path. It fails only for an empty one, which is no game.
+            root: std::path::absolute(root).unwrap_or_default(),
             agents: None,
             chat: None,
+            doubt: None,
+            closing: Vec::new(),
             texts,
             game: Snapshot::default(),
             stages: None,
@@ -106,8 +113,27 @@ impl Workspace {
             self.receive(news, context);
         }
         if let Some(chat) = &mut self.chat {
-            chat.receive_all();
+            chat.receive_all(context);
         }
+        self.closing.retain(|agent| !agent.is_over());
+    }
+
+    /// Starts the agent that was waiting.
+    pub fn start_agent(&mut self, context: &Context) {
+        if let Some(doubt) = self.doubt.take() {
+            self.chat = Some(Chat::start(&doubt.agent, &self.root, context));
+        }
+    }
+
+    /// Ends the conversation with the agent.
+    pub fn close_chat(&mut self) {
+        self.closing.extend(self.chat.take().map(Chat::close));
+    }
+
+    /// Closes the game. The program has to wait for these agents before it ends.
+    pub fn close(mut self) -> Vec<Closing> {
+        self.close_chat();
+        self.closing
     }
 
     /// Takes one piece of news.

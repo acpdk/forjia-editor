@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Align, CentralPanel, Context, Frame, Layout, Panel, RichText, Ui};
 
+use forjia_agent::Closing;
+
 use crate::canvas;
 use crate::outline;
 use crate::strips;
@@ -30,6 +32,8 @@ pub struct Editor {
     texts: &'static Texts,
     forjia: PathBuf,
     open: Option<(Workspace, Watch)>,
+    /// Agents of games that were closed and that are ending.
+    closing: Vec<Closing>,
     /// Why the last folder could not be opened.
     problem: Option<String>,
 }
@@ -37,7 +41,7 @@ pub struct Editor {
 impl Editor {
     /// A window with no game. `forjia` is the command that knows the stages of a game.
     pub fn new(forjia: PathBuf, texts: &'static Texts) -> Self {
-        Self { texts, forjia, open: None, problem: None }
+        Self { texts, forjia, open: None, closing: Vec::new(), problem: None }
     }
 
     /// Opens the game in a folder, or shows why it cannot. The game that was open stays then.
@@ -45,10 +49,18 @@ impl Editor {
         let window = context.clone();
         match Watch::start(folder, self.forjia.clone(), move || window.request_repaint()) {
             Ok(watch) => {
+                self.close_game();
                 self.open = Some((Workspace::new(folder, self.texts), watch));
                 self.problem = None;
             }
             Err(error) => self.problem = Some(format!("{}: {error}", self.texts.cannot_open)),
+        }
+    }
+
+    fn close_game(&mut self) {
+        self.closing.retain(|agent| !agent.is_over());
+        if let Some((workspace, _)) = self.open.take() {
+            self.closing.extend(workspace.close());
         }
     }
 
@@ -68,7 +80,7 @@ impl Editor {
                     self.open(&folder, ui.ctx());
                 }
             }
-            Some(Request::Close) => self.open = None,
+            Some(Request::Close) => self.close_game(),
             None => {}
         }
     }
@@ -112,9 +124,8 @@ impl eframe::App for Editor {
     }
 
     fn on_exit(&mut self) {
-        if let Some(chat) = self.open.take().and_then(|(workspace, _)| workspace.chat) {
-            chat.finish();
-        }
+        self.close_game();
+        self.closing.drain(..).for_each(Closing::wait);
     }
 }
 

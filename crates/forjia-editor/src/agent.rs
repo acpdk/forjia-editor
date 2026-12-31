@@ -1,25 +1,26 @@
 //! The page of the agent: start one, ask it for something and answer to what it asks.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use eframe::egui::{
-    Align, Button, CentralPanel, Context, Frame, Key, KeyboardShortcut, Layout, Margin, Modifiers,
-    Panel, RichText, ScrollArea, Stroke, TextEdit, Ui, Vec2,
+    Align, Button, CentralPanel, Context, Frame, Key, KeyboardShortcut, Label, Layout, Margin,
+    Modifiers, Panel, RichText, ScrollArea, TextEdit, Ui, Vec2,
 };
 use forjia_agent::{
-    Answer, AnswerKind, Conversation, Entry, Installed, Pending, Session, State, Step, StepState,
-    TurnEnd, known_names,
+    Closing, Conversation, Entry, Installed, Session, State, Step, StepState, TurnEnd, clean,
+    known_names, orders_in,
 };
 use forjia_project::Status;
 
+use crate::question::{self, DETAIL_HEIGHT, detail, settled, visible};
 use crate::strips::paint_mark;
 use crate::team::soft;
 use crate::texts::Texts;
 use crate::theme;
 use crate::workspace::Workspace;
 
-/// Height that a command or a change takes before it scrolls.
-const DETAIL_HEIGHT: f32 = 180.0;
+/// Events of the agent taken in a frame, so that one that never stops talking does not stop the window.
+const EVENTS_IN_A_FRAME: usize = 500;
 const REQUEST_ROWS: usize = 3;
 
 /// A conversation with an agent that is running.
@@ -29,6 +30,8 @@ pub struct Chat {
     session: Session,
     /// What the person is writing.
     draft: String,
+    /// The question whose end the person has had in sight.
+    read: Option<u64>,
 }
 
 /// What the person did in the page.
@@ -49,19 +52,21 @@ impl Chat {
 
     /// A conversation in a session that is already there.
     pub fn with(name: String, session: Session) -> Self {
-        Self { talk: Conversation::default(), name, session, draft: String::new() }
+        Self { talk: Conversation::default(), name, session, draft: String::new(), read: None }
     }
 
-    /// Takes everything that the agent has done.
-    pub fn receive_all(&mut self) {
-        while let Ok(event) = self.session.events.try_recv() {
+    /// Takes what the agent has done. What does not fit in this frame waits for the next one.
+    pub fn receive_all(&mut self, context: &Context) {
+        for _ in 0..EVENTS_IN_A_FRAME {
+            let Ok(event) = self.session.events.try_recv() else { return };
             self.talk.receive(event);
         }
+        context.request_repaint();
     }
 
-    /// Ends the agent and waits until it is gone.
-    pub fn finish(self) {
-        self.session.finish();
+    /// Starts to end the agent.
+    pub fn close(self) -> Closing {
+        self.session.close()
     }
 
     fn can_ask(&self) -> bool {
@@ -81,9 +86,22 @@ impl Chat {
 pub fn show(workspace: &mut Workspace, ui: &mut Ui) {
     let texts = workspace.texts;
     let Some(chat) = &mut workspace.chat else {
-        let chosen = choose(workspace.agents.as_deref(), texts, ui);
-        if let Some(agent) = chosen {
-            workspace.chat = Some(Chat::start(&agent, &workspace.root, ui.ctx()));
+        match &workspace.doubt {
+            Some(doubt) => match ask_trust(doubt, texts, ui) {
+                Some(true) => workspace.start_agent(ui.ctx()),
+                Some(false) => workspace.doubt = None,
+                None => {}
+            },
+            None => {
+                if let Some(agent) = choose(workspace.agents.as_deref(), texts, ui) {
+                    let orders = orders_in(&workspace.root);
+                    let is_plain = orders.is_empty();
+                    workspace.doubt = Some(Doubt { agent, orders });
+                    if is_plain {
+                        workspace.start_agent(ui.ctx());
+                    }
+                }
+            }
         }
         return;
     };
@@ -93,7 +111,8 @@ pub fn show(workspace: &mut Workspace, ui: &mut Ui) {
     act = act.or(asked.show(ui, |ui| request(chat, texts, ui)).inner);
     if let Some(question) = chat.talk.questions.first() {
         let answer = Panel::bottom("question").show_separator_line(false).frame(below);
-        act = act.or(answer.show(ui, |ui| ask_person(question, texts, ui)).inner);
+        let shown = answer.show(ui, |ui| question::show(question, &mut chat.read, texts, ui));
+        act = act.or(shown.inner.map(|answer| Act::Answer(question.id, answer)));
     }
     CentralPanel::no_frame().show(ui, |ui| {
         ScrollArea::vertical().auto_shrink(false).stick_to_bottom(true).show(ui, |ui| {
@@ -106,16 +125,39 @@ pub fn show(workspace: &mut Workspace, ui: &mut Ui) {
         Some(Act::Ask) => chat.ask(),
         Some(Act::Answer(question, answer)) => {
             chat.session.answer(question, &answer);
-            // At once, so that a second click does not answer the next question.
+            // At once, so that a second click does not answer it twice.
             chat.talk.receive(forjia_agent::Event::QuestionGone(question));
         }
         Some(Act::Stop) => {
             chat.session.stop();
             chat.talk.questions.clear();
         }
-        Some(Act::Close) => workspace.chat = None,
+        Some(Act::Close) => workspace.close_chat(),
         None => {}
     }
+}
+
+/// An agent that may obey what the folder of the game brings, before it is started.
+pub struct Doubt {
+    pub agent: Installed,
+    orders: Vec<PathBuf>,
+}
+
+/// Whether the person trusts who made the game, once they have said it.
+fn ask_trust(doubt: &Doubt, texts: &Texts, ui: &mut Ui) -> Option<bool> {
+    ui.label(texts.brings_orders);
+    ui.add_space(6.0);
+    for path in &doubt.orders {
+        ui.label(soft(&visible(&clean(&path.display().to_string()), ui)));
+    }
+    ui.add_space(6.0);
+    let is_settled = settled("trust", &doubt.agent.name, ui);
+    ui.horizontal_wrapped(|ui| {
+        let start = ui.add_enabled(is_settled, Button::new(texts.start_anyway));
+        let back = ui.button(texts.go_back);
+        if back.clicked() { Some(false) } else { start.clicked().then_some(true) }
+    })
+    .inner
 }
 
 fn choose(agents: Option<&[Installed]>, texts: &Texts, ui: &mut Ui) -> Option<Installed> {
@@ -184,58 +226,22 @@ fn request(chat: &mut Chat, texts: &Texts, ui: &mut Ui) -> Option<Act> {
     let row = Layout::right_to_left(Align::Center);
     let size = Vec2::new(ui.available_width(), ui.spacing().interact_size.y);
     let button = ui.allocate_ui_with_layout(size, row, |ui| {
-        if chat.talk.state == State::Working {
-            ui.button(texts.stop).clicked().then_some(Act::Stop)
-        } else {
-            let send = ui.add_enabled(chat.can_ask(), theme::main_button(texts.send));
-            send.clicked().then_some(Act::Ask)
-        }
-    });
-    button.inner.or((has_pressed && chat.can_ask()).then_some(Act::Ask))
-}
-
-/// What the agent asks to do, whole, and the answers that it accepts.
-fn ask_person(question: &Pending, texts: &Texts, ui: &mut Ui) -> Option<Act> {
-    let colors = theme::colors(ui.ctx());
-    let frame = Frame::new()
-        .fill(colors.surface)
-        .stroke(Stroke::new(1.0, colors.gold))
-        .inner_margin(10)
-        .corner_radius(theme::CORNER);
-    frame
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(soft(texts.asks));
-            ui.label(RichText::new(&question.step.title).font(theme::strong(theme::TEXT)));
-            detail(&question.step, ui);
-            ui.add_space(4.0);
-            if question.answers.is_empty() {
-                ui.label(RichText::new(texts.cannot_answer).color(colors.red));
+        let is_working = chat.talk.state == State::Working;
+        // They take the place of each other, so a second click on one could press the other.
+        let is_settled = settled("request", is_working, ui);
+        ui.push_id(is_working, |ui| {
+            if is_working {
+                let stop = ui.add_enabled(is_settled, Button::new(texts.stop));
+                stop.clicked().then_some(Act::Stop)
+            } else {
+                let can_send = is_settled && chat.can_ask();
+                let send = ui.add_enabled(can_send, theme::main_button(texts.send));
+                send.clicked().then_some(Act::Ask)
             }
-            let mut act = None;
-            ui.horizontal_wrapped(|ui| {
-                for answer in &question.answers {
-                    let button = ui.button(name_of(answer, &question.answers, texts));
-                    if button.on_hover_text(&answer.name).clicked() {
-                        act = Some(Act::Answer(question.id, answer.id.clone()));
-                    }
-                }
-            });
-            act
         })
         .inner
-}
-
-/// What agents call an answer when it does no more than its kind says.
-const USUAL_NAMES: [&str; 4] = ["always allow", "allow always", "always reject", "reject always"];
-
-/// The editor's own words, unless two answers would have the same or one may do something wider.
-fn name_of<'a>(answer: &'a Answer, all: &[Answer], texts: &Texts) -> &'a str {
-    let is_only = all.iter().filter(|other| other.kind == answer.kind).count() == 1;
-    // "Always" may be every command or only this one: the words of the agent tell it.
-    let is_plain = matches!(answer.kind, AnswerKind::Allow | AnswerKind::Refuse)
-        || USUAL_NAMES.contains(&answer.name.to_lowercase().as_str());
-    if is_only && is_plain { texts.answer(answer.kind) } else { &answer.name }
+    });
+    button.inner.or((has_pressed && chat.can_ask()).then_some(Act::Ask))
 }
 
 fn show_entry(entry: &Entry, name: &str, texts: &Texts, ui: &mut Ui) {
@@ -275,20 +281,13 @@ fn show_step(step: &Step, ui: &mut Ui) {
     };
     ui.horizontal_top(|ui| {
         paint_mark(ui, mark);
-        if step.detail.is_empty() {
-            ui.add(eframe::egui::Label::new(soft(&step.title)).wrap());
+        let title = visible(&step.title, ui);
+        if step.shown.is_empty() && step.input.is_empty() {
+            ui.add(Label::new(soft(&title)).wrap());
         } else {
-            ui.collapsing(soft(&step.title), |ui| detail(step, ui));
+            ui.collapsing(soft(&title), |ui| {
+                ScrollArea::vertical().max_height(DETAIL_HEIGHT).show(ui, |ui| detail(step, ui));
+            });
         }
-    });
-}
-
-fn detail(step: &Step, ui: &mut Ui) {
-    if step.detail.is_empty() {
-        return;
-    }
-    ScrollArea::both().id_salt(&step.id).max_height(DETAIL_HEIGHT).show(ui, |ui| {
-        let text = RichText::new(&step.detail).monospace();
-        ui.add(eframe::egui::Label::new(text).extend());
     });
 }

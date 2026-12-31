@@ -13,6 +13,7 @@ forjia-agent = { path = "crates/forjia-agent" }
 forjia-board = { path = "crates/forjia-board" }
 forjia-project = { path = "crates/forjia-project" }
 agent-client-protocol = { version = "5.10", features = ["process"] }
+async-io = "2"
 clap = { version = "4", features = ["derive"] }
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "persistence", "wayland", "wgpu", "x11"] }
 egui_kittest = { version = "0.38.1", default-features = false, features = ["wgpu"] }

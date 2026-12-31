@@ -1,7 +1,7 @@
 //! What the person and the agent have said, as it is shown.
 
-use crate::text::{append, clean};
-use crate::wire::{Answer, Event, Question, StepChange, StepState, TurnEnd};
+use crate::text::{append_words, clean};
+use crate::wire::{Answer, AnswerKind, Event, Question, StepChange, StepState, TurnEnd};
 
 /// Entries kept; the oldest go first.
 const MAX_ENTRIES: usize = 500;
@@ -15,8 +15,17 @@ pub struct Step {
     pub title: String,
     /// How it goes.
     pub state: StepState,
-    /// The command or the change, whole.
-    pub detail: String,
+    /// The changes to files, and anything else that the agent shows of it.
+    pub shown: String,
+    /// All that the tool was given, such as a command.
+    pub input: String,
+}
+
+impl Step {
+    /// Whether the agent has not said what the step is.
+    pub fn is_blank(&self) -> bool {
+        [&self.title, &self.shown, &self.input].iter().all(|text| text.trim().is_empty())
+    }
 }
 
 /// One thing in the conversation.
@@ -85,16 +94,24 @@ impl Conversation {
                 self.change_step(change);
             }
             Event::Question(question) => {
-                let Question { id, step, answers } = question;
+                let Question { id, step, mut answers } = question;
                 let step = self.change_step(step);
+                if step.is_blank() {
+                    // Nobody can say yes to what they do not know.
+                    let is_no =
+                        |kind| matches!(kind, AnswerKind::Refuse | AnswerKind::RefuseAlways);
+                    answers.retain(|answer| is_no(answer.kind));
+                }
                 self.questions.push(Pending { id, step, answers });
             }
             Event::QuestionGone(id) => self.questions.retain(|question| question.id != id),
             Event::TurnEnded(end) => {
                 self.state = State::Idle;
                 self.questions.clear();
-                if end != TurnEnd::Done {
-                    self.push(Entry::End(end));
+                match end {
+                    TurnEnd::Done => {}
+                    TurnEnd::Failed(why) => self.push(Entry::End(TurnEnd::Failed(clean(&why)))),
+                    end => self.push(Entry::End(end)),
                 }
             }
             Event::Closed(reason) => {
@@ -106,9 +123,11 @@ impl Conversation {
 
     fn say(&mut self, words: &str) {
         if let Some(Entry::Agent(text)) = self.entries.last_mut() {
-            append(text, words);
+            append_words(text, words);
         } else if !words.trim().is_empty() {
-            self.push(Entry::Agent(clean(words)));
+            let mut text = String::new();
+            append_words(&mut text, words);
+            self.push(Entry::Agent(text));
         }
     }
 
@@ -143,8 +162,11 @@ fn update(step: &mut Step, change: StepChange) {
     if let Some(state) = change.state {
         step.state = state;
     }
-    if let Some(detail) = change.detail {
-        step.detail = detail;
+    if let Some(shown) = change.shown {
+        step.shown = shown;
+    }
+    if let Some(input) = change.input {
+        step.input = input;
     }
 }
 
@@ -154,7 +176,7 @@ mod tests {
 
     fn step(id: &str, title: Option<&str>, state: StepState) -> StepChange {
         let title = title.map(str::to_owned);
-        StepChange { id: id.into(), title, state: Some(state), detail: None }
+        StepChange { id: id.into(), title, state: Some(state), ..StepChange::default() }
     }
 
     #[test]
@@ -204,15 +226,40 @@ mod tests {
     fn what_a_question_shows_does_not_change_while_it_waits() {
         let mut talk = Conversation::default();
         let mut step = step("1", Some("Read"), StepState::Waiting);
-        step.detail = Some("path: a".into());
+        step.input = Some("path: a".into());
         talk.receive(Event::Step(step.clone()));
         // The question may name only the step, which the person has to see whole.
         let asked = StepChange { id: "1".into(), ..StepChange::default() };
         talk.receive(Event::Question(Question { id: 7, step: asked, answers: vec![] }));
-        step.detail = Some("path: b".into());
+        step.input = Some("path: b".into());
         talk.receive(Event::Step(step));
-        assert_eq!(talk.questions[0].step.detail, "path: a");
+        assert_eq!(talk.questions[0].step.input, "path: a");
         assert_eq!(talk.questions[0].step.title, "Read");
+    }
+
+    #[test]
+    fn a_question_that_says_nothing_can_only_be_refused() {
+        let answers = [AnswerKind::Allow, AnswerKind::AllowAlways, AnswerKind::Refuse]
+            .map(|kind| Answer { id: "x".into(), name: "x".into(), kind })
+            .to_vec();
+        let mut talk = Conversation::default();
+        for title in [None, Some("Delete")] {
+            let step = step("1", title, StepState::Waiting);
+            talk.receive(Event::Question(Question { id: 7, step, answers: answers.clone() }));
+        }
+        let kinds = |place: usize| {
+            talk.questions[place].answers.iter().map(|answer| answer.kind).collect::<Vec<_>>()
+        };
+        assert_eq!(kinds(0), [AnswerKind::Refuse]);
+        assert_eq!(kinds(1).len(), 3);
+    }
+
+    #[test]
+    fn the_words_of_a_failure_are_as_safe_as_any() {
+        let mut talk = Conversation::default();
+        talk.receive(Event::TurnEnded(TurnEnd::Failed("x\u{202e}y".repeat(30_000))));
+        let [Entry::End(TurnEnd::Failed(why))] = &talk.entries[..] else { panic!("a failure") };
+        assert!(!why.contains('\u{202e}') && why.chars().count() < 21_000);
     }
 
     #[test]

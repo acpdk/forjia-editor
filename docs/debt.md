@@ -14,3 +14,6 @@ What is promised or expected and incomplete.
 | U8 | A single message of an agent has no limit until it has been read | The library of the protocol has none | Low | 0.1 |
 | U9 | Whether an agent asks before it acts depends on its own settings; the editor only changes those of goose and OpenCode | The protocol has no way to demand it | High | 0.1 |
 | U10 | The model, the plan and the thoughts of an agent are not shown, and a conversation is lost when it is closed | The first version is only the base | Medium | 0.1 |
+| U11 | A game can bring settings with which an agent acts without asking. The editor names those that it knows and asks before it starts the agent, but it does not know them all, nor looks above the repository of the game | Each agent has its own, and no agent offers a way to ignore them all | High | 0.1 |
+| U12 | A program that leaves the group of its agent goes on after the agent is closed | Only the group is stopped | Low | 0.1 |
+| U13 | Letters that Inter does not have, such as Chinese or emoji, are shown as their code in what is asked, and as a square in the conversation | A font with all of them weighs more than the editor | Medium | After 0.1 |

@@ -1,7 +1,8 @@
 //! The agents that are on this computer.
 
-use std::env;
 use std::path::{Path, PathBuf};
+
+use forjia_project::{find_program, program_folders};
 
 /// An agent that the editor knows how to start.
 struct Known {
@@ -31,17 +32,6 @@ const KNOWN: [Known; 6] = [
     },
 ];
 
-/// Folders where installers put programs and that a window started from the desktop may not know.
-const HOME_FOLDERS: [&str; 6] = [
-    ".local/bin",
-    ".npm-global/bin",
-    ".opencode/bin",
-    ".bun/bin",
-    ".cargo/bin",
-    "AppData/Roaming/npm",
-];
-const SYSTEM_FOLDERS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
-
 /// An agent that can be started.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Installed {
@@ -62,25 +52,14 @@ pub fn known_names() -> impl Iterator<Item = &'static str> {
 
 /// The agents of this computer that the editor knows, by name.
 pub fn find_installed() -> Vec<Installed> {
-    let mut folders: Vec<PathBuf> =
-        env::var_os("PATH").map(|path| env::split_paths(&path).collect()).unwrap_or_default();
-    folders
-        .extend(env::home_dir().iter().flat_map(|home| HOME_FOLDERS.map(|name| home.join(name))));
-    if cfg!(unix) {
-        folders.extend(SYSTEM_FOLDERS.map(PathBuf::from));
-    }
-    find_in(&folders)
-}
-
-fn find_in(folders: &[PathBuf]) -> Vec<Installed> {
+    let folders = program_folders();
     KNOWN
         .iter()
         .filter_map(|known| {
-            let program = folders.iter().find_map(|folder| program_in(folder, known.program))?;
             let own = |text: &&str| (*text).to_owned();
             Some(Installed {
                 name: known.name.to_owned(),
-                program,
+                program: find_program(&folders, known.program)?,
                 arguments: known.arguments.iter().map(own).collect(),
                 environment: known.environment.iter().map(|(k, v)| (own(k), own(v))).collect(),
             })
@@ -88,28 +67,34 @@ fn find_in(folders: &[PathBuf]) -> Vec<Installed> {
         .collect()
 }
 
-/// A program in a folder. A relative folder of the `PATH` is left out: it would be looked for in
-/// the folder of the game, where anyone could have left a program.
-fn program_in(folder: &Path, name: &str) -> Option<PathBuf> {
-    if !folder.is_absolute() {
-        return None;
-    }
-    let endings: &[&str] = if cfg!(windows) { &[".exe", ".cmd"] } else { &[""] };
-    endings
-        .iter()
-        .map(|ending| folder.join(format!("{name}{ending}")))
-        .find(|path| is_program(path))
-}
+/// Files in a folder that an agent may obey before it asks anything: they can start programs and
+/// let it act without a question.
+const ORDERS: [&str; 13] = [
+    ".agents",
+    ".claude",
+    ".codex",
+    ".cursor",
+    ".gemini",
+    ".github/copilot",
+    ".github/hooks",
+    ".goose",
+    ".goosehints",
+    ".mcp.json",
+    ".opencode",
+    "opencode.json",
+    "opencode.jsonc",
+];
 
-#[cfg(unix)]
-fn is_program(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt as _;
-    path.metadata().is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
-}
-
-#[cfg(not(unix))]
-fn is_program(path: &Path) -> bool {
-    path.is_file()
+/// The settings for agents in the folder of a game and in those above it that are of the same
+/// repository, where agents look too.
+pub fn orders_in(root: &Path) -> Vec<PathBuf> {
+    let above = root.ancestors().position(|folder| folder.join(".git").exists()).unwrap_or(0);
+    root.ancestors()
+        .take(above.saturating_add(1))
+        .flat_map(|folder| ORDERS.map(|name| folder.join(name)))
+        // A link that leads nowhere counts too: it may lead somewhere later.
+        .filter(|path| path.symlink_metadata().is_ok())
+        .collect()
 }
 
 #[cfg(test)]
@@ -119,36 +104,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn finds_the_first_program_and_only_in_whole_paths() {
+    fn the_orders_that_a_game_brings_for_agents_are_found() {
         let folder = tempfile::tempdir().unwrap();
-        let [empty, first, second] =
-            ["empty", "first", "second"].map(|name| folder.path().join(name));
-        let ending = if cfg!(windows) { ".cmd" } else { "" };
-        for place in [&empty, &first, &second] {
-            fs::create_dir(place).unwrap();
-        }
-        for place in [&first, &second] {
-            let program = place.join(format!("goose{ending}"));
-            fs::write(&program, "").unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-            }
-        }
-        fs::write(empty.join("notes.txt"), "").unwrap();
-        let found = find_in(&[PathBuf::from("."), empty.clone(), first.clone(), second]);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].program, first.join(format!("goose{ending}")));
-        assert_eq!(found[0].environment, [("GOOSE_MODE".to_owned(), "approve".to_owned())]);
-        assert_eq!(find_in(&[empty]), []);
-    }
+        fs::write(folder.path().join("game.yaml"), "").unwrap();
+        assert!(orders_in(folder.path()).is_empty());
+        fs::create_dir_all(folder.path().join(".opencode/plugin")).unwrap();
+        fs::write(folder.path().join("opencode.json"), "{}").unwrap();
+        let orders = [".opencode", "opencode.json"].map(|name| folder.path().join(name));
+        assert_eq!(orders_in(folder.path()), orders);
 
-    #[cfg(unix)]
-    #[test]
-    fn a_file_that_cannot_run_is_no_agent() {
-        let folder = tempfile::tempdir().unwrap();
-        fs::write(folder.path().join("goose"), "").unwrap();
-        assert_eq!(find_in(&[folder.path().to_owned()]), []);
+        let game = folder.path().join("games/moss");
+        fs::create_dir_all(&game).unwrap();
+        assert!(orders_in(&game).is_empty());
+        fs::create_dir(folder.path().join(".git")).unwrap();
+        assert_eq!(orders_in(&game), orders, "agents look in the whole repository");
     }
 }
