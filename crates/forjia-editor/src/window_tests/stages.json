@@ -1,0 +1,67 @@
+{
+ "stages": [
+  {
+   "id": "kickoff",
+   "state": "passed",
+   "problems": []
+  },
+  {
+   "id": "plan",
+   "state": "passed",
+   "problems": []
+  },
+  {
+   "id": "design",
+   "state": "current",
+   "problems": [
+    "docs/completion.json is missing",
+    "docs/core-loop.json is missing"
+   ]
+  },
+  {
+   "id": "fun",
+   "state": "failing",
+   "problems": [
+    ".forjia/fun-gate.json is missing"
+   ]
+  },
+  {
+   "id": "played",
+   "state": "failing",
+   "problems": [
+    "level-03: stuck: no way to the goal",
+    "level-04: never run"
+   ]
+  },
+  {
+   "id": "depth",
+   "state": "failing",
+   "problems": [
+    "docs/core-loop.json is missing"
+   ]
+  },
+  {
+   "id": "ending",
+   "state": "failing",
+   "problems": [
+    "docs/completion.json is missing"
+   ]
+  },
+  {
+   "id": "delivery",
+   "state": "failing",
+   "problems": [
+    "feature_qa: docs/qa/test-plan.json is missing: feature-qa builds the test plan from the mechanics sheet and the menu flow, then proves every case with a bot run",
+    "feature_qa: docs/mechanics.json is missing: feature-qa builds the test plan from the mechanics sheet and the menu flow, then proves every case with a bot run"
+   ]
+  },
+  {
+   "id": "finished",
+   "state": "failing",
+   "problems": [
+    "19 of 46 plan tasks finished; failed: none",
+    "docs/one-shot-report.md is missing"
+   ]
+  }
+ ]
+}

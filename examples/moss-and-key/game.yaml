@@ -1,0 +1,8 @@
+game:
+  name: moss-and-key
+  pitch: A small moss creature unlocks a ruined greenhouse one overgrown room at a time.
+  dims: 2d
+  scope: indie
+engine:
+  name: forjia
+milestone: prototype

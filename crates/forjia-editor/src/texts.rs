@@ -1,0 +1,319 @@
+//! Every text of the window, in each language. A text that is missing in one does not compile.
+
+use clap::ValueEnum;
+use forjia_project::Status;
+
+/// A language of the window. The files of a game stay in the language ForjIA wrote them in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Language {
+    /// English.
+    En,
+    /// Spanish.
+    Es,
+}
+
+impl Language {
+    /// The language of the system, or English when the editor does not have it.
+    pub fn of_the_system() -> Self {
+        Self::of_locale(&sys_locale::get_locale().unwrap_or_default())
+    }
+
+    fn of_locale(locale: &str) -> Self {
+        let language = locale.split(['-', '_', '.']).next().unwrap_or_default();
+        if language.eq_ignore_ascii_case("es") { Self::Es } else { Self::En }
+    }
+
+    /// Its texts.
+    pub fn texts(self) -> &'static Texts {
+        match self {
+            Self::En => &ENGLISH,
+            Self::Es => &SPANISH,
+        }
+    }
+}
+
+/// The texts of one language.
+pub struct Texts {
+    pub file: &'static str,
+    pub edit: &'static str,
+    pub view: &'static str,
+    pub open_folder: &'static str,
+    pub close_game: &'static str,
+    pub undo: &'static str,
+    pub place_back: &'static str,
+    pub show_all: &'static str,
+    pub team_panel: &'static str,
+    pub select: &'static str,
+    pub hand: &'static str,
+    pub pencil: &'static str,
+    pub start: &'static str,
+    pub cannot_open: &'static str,
+    pub levels: &'static str,
+    pub level: &'static str,
+    pub team: &'static str,
+    pub element: &'static str,
+    pub nothing_chosen: &'static str,
+    pub working: &'static str,
+    pub in_review: &'static str,
+    pub can_start: &'static str,
+    pub nothing: &'static str,
+    pub done_when: &'static str,
+    pub needs: &'static str,
+    pub sent_back: &'static str,
+    pub bot_finishes: &'static str,
+    pub bot_fails: &'static str,
+    pub missing: &'static str,
+    pub stages_unknown: &'static str,
+    pub all_stages: &'static str,
+    pub accepted: &'static str,
+    pub no_plan: &'static str,
+    of: &'static str,
+    statuses: [&'static str; 8],
+    stages: [&'static str; 9],
+    phases: [&'static str; 8],
+    roles: [&'static str; 9],
+    purposes: [&'static str; 6],
+}
+
+const STAGES: [&str; 9] =
+    ["kickoff", "plan", "design", "fun", "played", "depth", "ending", "delivery", "finished"];
+const PHASES: [&str; 8] =
+    ["setup", "design", "prototype", "fun-gate", "production", "systems", "polish", "release"];
+const ROLES: [&str; 9] =
+    ["designer", "programmer", "artist", "audio", "ui", "qa", "reviewer", "guardian", "reader"];
+const PURPOSES: [&str; 6] = ["teach", "develop", "twist", "test", "rest", "story"];
+
+impl Texts {
+    pub fn status(&self, status: Status) -> &'static str {
+        let [todo, doing, review, done, failed, skipped, handoff, unknown] = self.statuses;
+        match status {
+            Status::Todo => todo,
+            Status::Doing => doing,
+            Status::Review => review,
+            Status::Done => done,
+            Status::Failed => failed,
+            Status::Skipped => skipped,
+            Status::Handoff => handoff,
+            Status::Unknown => unknown,
+        }
+    }
+
+    pub fn stage<'a>(&self, id: &'a str) -> &'a str {
+        translated(&STAGES, &self.stages, id)
+    }
+
+    pub fn phase<'a>(&self, id: &'a str) -> &'a str {
+        translated(&PHASES, &self.phases, id)
+    }
+
+    pub fn role<'a>(&self, id: &'a str) -> &'a str {
+        translated(&ROLES, &self.roles, id)
+    }
+
+    pub fn purpose<'a>(&self, id: &'a str) -> &'a str {
+        translated(&PURPOSES, &self.purposes, id)
+    }
+
+    /// "3 of 11".
+    pub fn part(&self, some: usize, all: usize) -> String {
+        format!("{some} {} {all}", self.of)
+    }
+
+    /// The name of a task for a person: `level-04` is "Level 4" and `fun-gate` is "Fun gate".
+    pub fn task(&self, id: &str) -> String {
+        if let Some(number) =
+            id.strip_prefix("level-").and_then(|number| number.parse::<u32>().ok())
+        {
+            return format!("{} {number}", self.level);
+        }
+        let words = id.replace(['-', '_'], " ");
+        let mut letters = words.chars();
+        letters.next().map_or(words.clone(), |first| first.to_uppercase().chain(letters).collect())
+    }
+}
+
+/// The name of something that ForjIA calls `id`; what a newer ForjIA adds keeps its own name.
+fn translated<'a>(ids: &[&str], names: &[&'static str], id: &'a str) -> &'a str {
+    ids.iter().zip(names).find(|(known, _)| **known == id).map_or(id, |(_, name)| name)
+}
+
+static ENGLISH: Texts = Texts {
+    file: "File",
+    edit: "Edit",
+    view: "View",
+    open_folder: "Open the folder of a game…",
+    close_game: "Close the game",
+    undo: "Undo",
+    place_back: "Put it back in its place",
+    show_all: "Show the whole board",
+    team_panel: "Team panel",
+    select: "Select",
+    hand: "Move the board",
+    pencil: "Draw",
+    start: "Open a game made with ForjIA Engine to see its board.",
+    cannot_open: "This folder cannot be opened",
+    levels: "Levels",
+    level: "Level",
+    team: "Team",
+    element: "Element",
+    nothing_chosen: "Choose something on the board to see what it is.",
+    working: "Working now",
+    in_review: "In review",
+    can_start: "Can start",
+    nothing: "Nothing",
+    done_when: "It is done when",
+    needs: "It needs",
+    sent_back: "Times sent back",
+    bot_finishes: "The bot finishes it",
+    bot_fails: "The bot does not finish it",
+    missing: "Missing to pass",
+    stages_unknown: "The stages are not known",
+    all_stages: "Every stage has passed",
+    accepted: "tasks finished",
+    no_plan: "This game has no plan yet. ForjIA writes it when the kickoff ends.",
+    of: "of",
+    statuses: [
+        "Not started",
+        "Working",
+        "In review",
+        "Done",
+        "Failed",
+        "Left out",
+        "For you",
+        "Unknown state",
+    ],
+    stages: [
+        "Kickoff", "Plan", "Design", "Fun", "Played", "Depth", "Ending", "Delivery", "Finished",
+    ],
+    phases: [
+        "Setup",
+        "Design",
+        "Prototype",
+        "Fun gate",
+        "Production",
+        "Systems",
+        "Polish",
+        "Release",
+    ],
+    roles: [
+        "Design",
+        "Programming",
+        "Art",
+        "Audio",
+        "Interface",
+        "Testing",
+        "Review",
+        "Guardian",
+        "Reading",
+    ],
+    purposes: ["Teaches", "Develops", "Twist", "Test", "Rest", "Story"],
+};
+
+static SPANISH: Texts = Texts {
+    file: "Archivo",
+    edit: "Editar",
+    view: "Ver",
+    open_folder: "Abrir la carpeta de un juego…",
+    close_game: "Cerrar el juego",
+    undo: "Deshacer",
+    place_back: "Devolver a su sitio",
+    show_all: "Ver el tablero entero",
+    team_panel: "Panel del equipo",
+    select: "Seleccionar",
+    hand: "Mover el tablero",
+    pencil: "Dibujar",
+    start: "Abre un juego hecho con ForjIA Engine para ver su tablero.",
+    cannot_open: "Esta carpeta no se puede abrir",
+    levels: "Niveles",
+    level: "Nivel",
+    team: "Equipo",
+    element: "Elemento",
+    nothing_chosen: "Elige algo del tablero para ver qué es.",
+    working: "En marcha",
+    in_review: "En revisión",
+    can_start: "Puede empezar",
+    nothing: "Nada",
+    done_when: "Está hecho cuando",
+    needs: "Necesita",
+    sent_back: "Veces devuelta",
+    bot_finishes: "El bot lo termina",
+    bot_fails: "El bot no lo termina",
+    missing: "Falta para pasar",
+    stages_unknown: "No se conocen las etapas",
+    all_stages: "Todas las etapas están pasadas",
+    accepted: "tareas terminadas",
+    no_plan: "Este juego aún no tiene plan. ForjIA lo escribe al acabar el arranque.",
+    of: "de",
+    statuses: [
+        "Pendiente",
+        "En marcha",
+        "En revisión",
+        "Hecha",
+        "Fallida",
+        "Descartada",
+        "Para ti",
+        "Estado desconocido",
+    ],
+    stages: [
+        "Arranque",
+        "Plan",
+        "Diseño",
+        "Diversión",
+        "Jugado",
+        "Profundidad",
+        "Final",
+        "Entrega",
+        "Terminado",
+    ],
+    phases: [
+        "Preparación",
+        "Diseño",
+        "Prototipo",
+        "Prueba de diversión",
+        "Producción",
+        "Sistemas",
+        "Pulido",
+        "Lanzamiento",
+    ],
+    roles: [
+        "Diseño",
+        "Programación",
+        "Arte",
+        "Audio",
+        "Interfaz",
+        "Pruebas",
+        "Revisión",
+        "Guardián",
+        "Lectura",
+    ],
+    purposes: ["Enseña", "Desarrolla", "Giro", "Prueba", "Descanso", "Historia"],
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn follows_the_language_of_the_system() {
+        for (locale, language) in [
+            ("es-ES", Language::Es),
+            ("es", Language::Es),
+            ("ES_mx.UTF-8", Language::Es),
+            ("en-GB", Language::En),
+            ("est", Language::En),
+            ("", Language::En),
+        ] {
+            assert_eq!(Language::of_locale(locale), language, "{locale}");
+        }
+    }
+
+    #[test]
+    fn names_what_forjia_calls_by_an_id() {
+        let texts = Language::Es.texts();
+        assert_eq!(texts.task("level-04"), "Nivel 4");
+        assert_eq!(texts.task("level-progression"), "Level progression");
+        assert_eq!(texts.task(""), "");
+        assert_eq!(texts.stage("played"), "Jugado");
+        assert_eq!(texts.stage("a-new-stage"), "a-new-stage");
+    }
+}

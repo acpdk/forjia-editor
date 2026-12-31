@@ -1,0 +1,35 @@
+# Foundations
+
+## What every change to ForjIA Editor keeps, in order
+
+1. **The work is safe.** The editor never damages or hides the files of a game.
+2. **It says the truth.** What the window shows as done has been proven by ForjIA.
+3. **It feels immediate.** Nothing that a person does waits for a file, a program or an agent.
+4. **It is small and calm.** Only what helps to decide is on the screen.
+
+A clash is won by the one that comes first, and the pull request says so.
+The promises are in [guarantees.md](guarantees.md); what is incomplete, in [debt.md](debt.md).
+
+## Security model
+
+| Input | Threat | Defence |
+|---|---|---|
+| Files of a game | A damaged or hostile file stops the program or fills the memory | At most 16 MB for each text and 512 MB for each decoded picture; a mistake is shown and the last good state stays |
+| `.forjia/board.json` | The same, or losing what a newer editor wrote | Limits on strokes, points and places; a file that is not understood is never written over |
+| The `forjia` command | It hangs or fails | It runs apart, is stopped after two minutes, and its answer has a limit |
+| Dependencies | A malicious or withdrawn release | Exact versions in `Cargo.lock`, none younger than 7 days, each with its reason in [dependencies.md](dependencies.md) |
+
+Opening a game runs only `forjia`, never a program from the folder of the game. The editor opens no
+network connection and collects nothing. There is no `unsafe` code in it. There has been no external
+security audit.
+
+## What checks what
+
+| Check | Where | Covers |
+|---|---|---|
+| Sign-off | `ci-fast` | A person answers for each pull request |
+| `scripts/check_repository.py` | `ci-fast` | Every guarantee names a test, every debt row named exists, no code file over 1,500 lines, no hidden characters |
+| `cargo deny`, `cargo machete`, `scripts/check_crates.py` | `ci-fast` | Vulnerabilities, licences, unused, too new and outdated crates |
+| `rustfmt`, `clippy` and `rustdoc`, with warnings as errors | `ci-fast` | Format, unchecked arithmetic and indexing, ignored errors, documentation |
+| Tests, some of them with a pretend person who uses the window, and one that draws it | `ci-fast` | Behaviour on Linux |
+| The same tests, except the one that draws | `ci-platforms` | Windows and macOS |

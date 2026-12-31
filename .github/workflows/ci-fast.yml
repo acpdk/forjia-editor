@@ -1,0 +1,59 @@
+name: ci-fast
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-fast-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci-fast:
+    name: ci-fast
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Every commit of the pull request, for its sign-off.
+          fetch-depth: 0
+      - run: node --test .github/scripts/*.test.mjs
+      # A person answers for every pull request of the project with a
+      # `Signed-off-by` line; bots' pull requests are answered for by the
+      # maintainer who merges them. See CONTRIBUTING.md.
+      - if: github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot'
+        run: >-
+          node --input-type=module -e
+          'import { main } from "./.github/scripts/sign-off.mjs"; main();'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-deny,cargo-machete
+      - name: Same as `sh scripts/ci.sh crates`
+        run: sh scripts/ci.sh crates
+      - name: New crate versions are at least 7 days old
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/check_crates.py age --since "$SINCE"
+        env:
+          SINCE: ${{ github.event.pull_request.base.sha }}
+      - name: A software graphics driver
+        run: sudo sh scripts/install-linux-packages.sh
+      # After the checks of the crates, which so never depend on a cache.
+      # Pull requests read what main compiled and save nothing, so none can change what others run.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # rust-cache does not look at this file.
+          prefix-key: v0-rust-${{ hashFiles('Cargo.toml') }}
+          shared-key: fast
+          save-if: ${{ github.event_name != 'pull_request' }}
+      - name: Same as `sh scripts/ci.sh fast`
+        run: sh scripts/ci.sh fast

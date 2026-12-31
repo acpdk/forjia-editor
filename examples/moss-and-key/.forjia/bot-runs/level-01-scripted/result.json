@@ -1,0 +1,9 @@
+{
+ "level": "level-01",
+ "policy": "scripted",
+ "outcome": "win",
+ "passed": true,
+ "reason": "goal reached",
+ "seconds": 5.01,
+ "deaths": 0
+}

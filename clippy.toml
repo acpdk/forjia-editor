@@ -1,0 +1,12 @@
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-unwrap-in-tests = true
+# Points and distances are floats, which never overflow. Clippy names them as each crate sees them.
+arithmetic-side-effects-allowed = [
+    "eframe::egui::Pos2", "eframe::egui::Rect", "eframe::egui::Vec2",
+    "emath::Pos2", "emath::Rect", "emath::Vec2",
+]
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "its order is random, so two runs would not show or write the same; use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "its order is random, so two runs would not show or write the same; use BTreeSet" },
+]

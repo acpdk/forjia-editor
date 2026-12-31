@@ -1,0 +1,53 @@
+{
+ "game": "moss-and-key",
+ "levels": [
+  {
+   "id": "level-01",
+   "purpose": "teach",
+   "new": [],
+   "uses": [],
+   "remember": "A door asks for a branch that you grew.",
+   "intensity": 0.2
+  },
+  {
+   "id": "level-02",
+   "purpose": "develop",
+   "new": [],
+   "uses": [],
+   "remember": "A branch pushes what you cannot reach.",
+   "intensity": 0.35
+  },
+  {
+   "id": "level-03",
+   "purpose": "twist",
+   "new": [],
+   "uses": [],
+   "remember": "The bridge you grew is the branch you lose.",
+   "intensity": 0.5
+  },
+  {
+   "id": "level-04",
+   "purpose": "rest",
+   "new": [],
+   "uses": [],
+   "remember": "A quiet room where nothing asks for a branch.",
+   "intensity": 0.3
+  },
+  {
+   "id": "level-05",
+   "purpose": "test",
+   "new": [],
+   "uses": [],
+   "remember": "Every branch at once, with nothing to spare.",
+   "intensity": 0.7
+  },
+  {
+   "id": "level-06",
+   "purpose": "test",
+   "new": [],
+   "uses": [],
+   "remember": "The whole greenhouse opens, one goodbye at a time.",
+   "intensity": 0.9
+  }
+ ]
+}

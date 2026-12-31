@@ -1,0 +1,1604 @@
+{
+ "game": "moss-and-key",
+ "scope": "indie",
+ "effort": "overdrive",
+ "mode": "oneshot",
+ "reach": "full",
+ "deliverable": "full-game",
+ "delivery": "playable",
+ "technology": [],
+ "levels_total": 6,
+ "content_root": "scenes/",
+ "budget": "balanced",
+ "guidance": "auto",
+ "checks": "enforced",
+ "soul": true,
+ "created": "2026-12-31T15:08:16Z",
+ "max_attempts": 3,
+ "joined": false,
+ "judges": "all",
+ "search_budget": {
+  "runs": 1000,
+  "minutes": 30
+ },
+ "phases": [
+  "setup",
+  "design",
+  "prototype",
+  "fun-gate",
+  "production",
+  "systems",
+  "polish",
+  "release"
+ ],
+ "tasks": [
+  {
+   "id": "setup-project",
+   "phase": "setup",
+   "role": "programmer",
+   "title": "Repository, conventions and folder layout ready; empty project opens headless",
+   "skills": [
+    "engine-forjia",
+    "tool-setup",
+    "asset-conventions",
+    "gamedev-method"
+   ],
+   "owns": [
+    ".gitignore",
+    ".gitattributes",
+    "docs/conventions.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "clippy.toml"
+   ],
+   "depends": [],
+   "accept": [
+    "forjia project validate exits 0",
+    "forjia engine run --seconds 5 exits 0 with no errors in forjia engine logs",
+    ".gitignore ignores .forjia/bot-runs/"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "playtest-harness",
+   "phase": "setup",
+   "role": "qa",
+   "title": "Debug state readout, named test scenes, the forjia bot bridge and its hooks (playthrough-bot), and a bot that plays with scripted and random input, writing .forjia/bot-runs/<task-id>/*.jsonl with game-state and audio events",
+   "skills": [
+    "verify",
+    "playtesting",
+    "playthrough-bot"
+   ],
+   "owns": [
+    "tests/",
+    "tools/bot/"
+   ],
+   "depends": [
+    "setup-project"
+   ],
+   "accept": [
+    "a smoke bot run writes a JSONL log with run_start (listing actions_available and the policy: scripted, random, greedy or single), action, choice, success, fail and stuck (with the room id) and run_end events",
+    "the smoke run also writes state events (each game state entered) and audio events (music playing or stopped, each sound with its trigger) in the format of <skills>/audio-to-engine/scripts/check_audio_map.py",
+    "the headless test command exits 0",
+    "forjia play run of a smoke route (go to one target, or press one control when nothing walks) exits 0"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "soul-bible",
+   "phase": "design",
+   "role": "designer",
+   "title": "Style bible: one direction for the whole game (palette, music, sound and cohesion rules for art, scenery, UI, music and effects) and key decisions past the five obvious options, all from the brief's soul (workflow: game-soul, bible-and-review reference)",
+   "skills": [
+    "game-soul"
+   ],
+   "owns": [
+    "docs/style-bible.md",
+    ".forjia/soul/obvious.json"
+   ],
+   "depends": [],
+   "accept": [
+    "forjia run game-soul/check_soul.py bible docs/style-bible.md exits 0",
+    "forjia run game-soul/check_soul.py obvious .forjia/soul/obvious.json exits 0",
+    "forjia run game-soul/check_soul.py obvious .forjia/soul/obvious.json --judged exits 0: the guardian, not the worker, wrote its fresh options and its comparison there",
+    "forjia run game-soul/ideas.py check .forjia/soul/ideas.json exits 0"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "pillars",
+   "phase": "design",
+   "role": "designer",
+   "title": "The game's signature rule carried into play (the decision it creates, its consequences, its reversal, what each domain does for it), then design pillars, target aesthetics and a core loop that passes through that decision",
+   "skills": [
+    "signature-rule",
+    "design-pillars",
+    "game-soul",
+    "puzzle"
+   ],
+   "owns": [
+    "docs/design.md",
+    "docs/signature-rule.json"
+   ],
+   "depends": [
+    "soul-bible"
+   ],
+   "accept": [
+    "design-pillars review gate passes",
+    "the core loop passes through the decision of docs/signature-rule.json: without the rule it is another loop",
+    "forjia run signature-rule/signature.py card docs/signature-rule.json --brief .forjia/brief.json exits 0",
+    "forjia run signature-rule/signature.py card docs/signature-rule.json --judged exits 0: the judge, not the worker, took the rule out and wrote the verdict there"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "game-sheet",
+   "phase": "design",
+   "role": "designer",
+   "title": "Game sheet with guarantees and reserved decisions filled from the brief",
+   "skills": [
+    "game-sheet-template"
+   ],
+   "owns": [
+    "docs/game-sheet.md",
+    "docs/status.md"
+   ],
+   "depends": [
+    "pillars"
+   ],
+   "accept": [
+    "game-sheet-template review gate passes"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "platform-plan",
+   "phase": "design",
+   "role": "designer",
+   "title": "Platform plan from the brief's devices: every screen of the game and, per profile (PC, mobile), the controls for each action of the core loop, how the mechanics change, UI and touch sizes, session and level length, performance budget, orientation and every resolution, so a phone game is designed for phones (workflow: platform-profile, plan-and-review reference)",
+   "skills": [
+    "platform-profile",
+    "input-systems",
+    "performance-budgets"
+   ],
+   "owns": [
+    "docs/platform.json"
+   ],
+   "depends": [
+    "pillars"
+   ],
+   "accept": [
+    "forjia run platform-profile/check_platform.py plan docs/platform.json --brief .forjia/brief.json exits 0"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "mechanics",
+   "phase": "design",
+   "role": "designer",
+   "title": "Core mechanics written as rules with numbers, reviewed against known anti-patterns, and the core-loop card (loop, why it is fun, reference games, every core anti-pattern answered) written before any code",
+   "skills": [
+    "signature-rule",
+    "mechanics-design",
+    "patent-check",
+    "design-lessons",
+    "fun-review",
+    "game-soul",
+    "puzzle",
+    "platform-profile"
+   ],
+   "owns": [
+    "docs/mechanics.json",
+    "docs/patents.json",
+    "docs/design-review.json",
+    "docs/design-lessons.md",
+    "docs/core-loop.json"
+   ],
+   "depends": [
+    "pillars",
+    "platform-plan"
+   ],
+   "accept": [
+    "forjia run signature-rule/signature.py card docs/signature-rule.json --brief .forjia/brief.json --mechanics docs/mechanics.json exits 0: the rule is a core mechanic, and its decision is one of the choices of docs/core-loop.json",
+    "forjia run fun-review/fun_review.py loop docs/core-loop.json --scope indie --curiosity exits 0: the card has a progression (jam 3, indie 4, aa 5, aaa 6 steps), a question the player carries at every step, and an id on every step, choice, variation and question, which the game logs as progress, context, choice and question events",
+    "mechanics-design review gate passes",
+    "forjia run patent-check/check_patents.py docs/patents.json --mechanics docs/mechanics.json exits 0: no core mechanic does every part of a claim of a patent that was found; one that did was changed for another way",
+    "forjia run design-lessons/lessons.py review docs/design-review.json exits 0: every known error that can happen in this game has its answer",
+    "forjia run mechanics-design/check_mechanics.py docs/mechanics.json --platform docs/platform.json exits 0: per_device gives the values of every rule that docs/platform.json changes on a device"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "menu-flow",
+   "phase": "design",
+   "role": "ui",
+   "title": "Every screen of the game and how the player moves between them, before any code: title, menus, pause, settings, confirm, game over, results and credits",
+   "skills": [
+    "menu-system",
+    "platform-profile"
+   ],
+   "owns": [
+    "docs/menu-flow.json",
+    "docs/screen-flow.md"
+   ],
+   "depends": [
+    "mechanics",
+    "platform-plan"
+   ],
+   "accept": [
+    "forjia run menu-system/check_menu_flow.py docs/menu-flow.json exits 0",
+    "every menu screen that docs/platform.json lists has its entry in docs/menu-flow.json"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "story",
+   "phase": "design",
+   "role": "designer",
+   "title": "World, story structure and ending plan",
+   "skills": [
+    "worldbuilding-and-story",
+    "narrative-structure",
+    "endings",
+    "game-soul"
+   ],
+   "owns": [
+    "docs/story.md",
+    "docs/story-graph.json"
+   ],
+   "depends": [
+    "pillars"
+   ],
+   "accept": [
+    "narrative-structure review gate passes",
+    "forjia run worldbuilding-and-story/check_bible.py docs/story.md exits 0: the story is told in a few plain sentences",
+    "forjia run game-soul/check_soul.py text --bible docs/style-bible.md docs/story.md exits 0",
+    "docs/story-graph.json holds the story graph and forjia run endings/check_endings.py docs/story-graph.json exits 0: every ending is reachable",
+    "the turning points of docs/story.md happen through the rule of docs/signature-rule.json, as its `serves` says"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "completion-contract",
+   "phase": "design",
+   "role": "designer",
+   "title": "What this delivery owes, from the person's own words: for a full game or a demo its beginning, middle, climax, ending, win, lose and the pieces its genre asks for; for a tech demo or a prototype each thing it must show working",
+   "skills": [
+    "game-completion",
+    "endings",
+    "puzzle"
+   ],
+   "owns": [
+    "docs/completion.json"
+   ],
+   "depends": [
+    "mechanics",
+    "story",
+    "platform-plan",
+    "menu-flow"
+   ],
+   "accept": [
+    "forjia run game-completion/check_completion.py plan --root . exits 0",
+    "the reviewer finds in the brief's own words the kind of delivery the contract names"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "art-direction",
+   "phase": "design",
+   "role": "artist",
+   "title": "Art direction from the style bible and the brief's style family profile: palette, shapes, scenery and UI look, a rule per pipeline stage, budgets per device, references and a style test render",
+   "skills": [
+    "art-style-profiles",
+    "game-visuals",
+    "character-design",
+    "lighting-and-mood",
+    "color-theory",
+    "color-grading-and-post",
+    "cinematography",
+    "game-soul",
+    "signature-rule",
+    "visual-review"
+   ],
+   "owns": [
+    "docs/art-direction.md",
+    "art-source/style-test/",
+    ".forjia/soul/style-test.json",
+    ".forjia/soul/rule-seen.json",
+    "docs/palettes/",
+    "docs/color-script.md",
+    "docs/post-stack.json",
+    "docs/lens-plan.csv",
+    "docs/characters/",
+    "art-source/concept/"
+   ],
+   "depends": [
+    "pillars",
+    "platform-plan"
+   ],
+   "accept": [
+    "docs/art-direction.md starts from ## What the look must show: what the player must see to take the decision of docs/signature-rule.json and what in the picture carries it (signature-rule, the rule in the look reference), or says that the person asked for the plain genre",
+    "forjia run signature-rule/signature.py seen docs/signature-rule.json .forjia/soul/rule-seen.json exits 0: the style test shows the rule in two or more states, without HUD or text",
+    "forjia run signature-rule/signature.py seen docs/signature-rule.json .forjia/soul/rule-seen.json --judged exits 0: the reviewer, not the worker, read the rule in the pictures before opening the file",
+    "a style test render at the base resolution of every profile of docs/platform.json, saved and reviewed against the pillars: an image from any tool counts, since no scene exists yet; the art tasks prove the look with engine captures",
+    "docs/art-direction.md turns every art, scenery, characters, ui and vfx rule of the bible's Cohesion section into concrete values (sizes, line weights, colour use)",
+    "forjia run game-soul/check_soul.py screenshots .forjia/soul/style-test.json exits 0",
+    "docs/art-direction.md holds the style family profile's rule for modelling, textures, shaders, lighting, animation, UI and post-processing and its budgets for every device of the brief, each change from the profile with its reason",
+    "forjia run art-style-profiles/style_profile.py check exits 0 on the style test render with --family set to the brief's style_family",
+    "docs/color-script.md gives every act or area its palette file in docs/palettes/, and forjia run color-theory/palette_check.py exits 0 on each",
+    "forjia run color-grading-and-post/post_stack_check.py docs/post-stack.json exits 0",
+    "docs/art-direction.md has a ## Style target section with this game's rule for each pillar of the brief's style_family in <skills>/art-style-profiles/references/style-targets.md (an ## AAA target section with the eight pillars of aaa-target.md when visual_target is aaa) and the person's captures in docs/style-references/ described as traits when it holds any",
+    "forjia review visual-verdict .forjia/visual/style-test/review.json exits 0: the style test, prepared with forjia review visual --target set to the brief's visual_target, else its style_family (plus --references docs/style-references when it holds images), scored by the reviewer, who gives the percent reached as evidence"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "audio-direction",
+   "phase": "design",
+   "role": "audio",
+   "title": "Audio direction from the style bible: one score (instruments, key, tempo, motif), the effects' sound world, loudness targets, and the audio map: the music of every game state and the sound of every event",
+   "skills": [
+    "audio-sourcing",
+    "audio-design",
+    "adaptive-music",
+    "audio-to-engine",
+    "game-soul"
+   ],
+   "owns": [
+    "docs/audio-direction.md",
+    "docs/audio-map.json"
+   ],
+   "depends": [
+    "pillars",
+    "menu-flow"
+   ],
+   "accept": [
+    "docs/audio-direction.md names the sound world, the finish and the source order per part that audio_route.py (audio-sourcing) printed for this brief",
+    "audio direction lists loudness targets and a reference per category, and follows the bible's Sound, Music and Cohesion sections",
+    "forjia run audio-to-engine/check_audio_map.py plan docs/audio-map.json --bible docs/style-bible.md exits 0",
+    "music and sound paths in docs/audio-map.json lie under scenes/audio/music/ and scenes/audio/sfx/"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "production-plan",
+   "phase": "design",
+   "role": "designer",
+   "title": "Milestone checkpoints, risk list and asset list sized to the brief",
+   "skills": [
+    "scope-and-milestones",
+    "asset-production-plan"
+   ],
+   "owns": [
+    "docs/milestones.md",
+    "docs/assets.csv"
+   ],
+   "depends": [
+    "mechanics",
+    "art-direction",
+    "audio-direction",
+    "completion-contract"
+   ],
+   "accept": [
+    "forjia run asset-production-plan/check_asset_list.py docs/assets.csv exits 0",
+    "docs/assets.csv has a row for every asset the design needs, in any scope; the other rows of the asset-production-plan review gate start with the first asset file"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "core-loop",
+   "phase": "prototype",
+   "role": "programmer",
+   "title": "Core loop playable in a greybox with placeholder art",
+   "skills": [
+    "engine-forjia",
+    "game-code-quality",
+    "mechanics-design",
+    "fun-review",
+    "input-systems",
+    "camera-systems",
+    "game-feel",
+    "platform-profile",
+    "signature-rule"
+   ],
+   "owns": [
+    "scenes/core/",
+    "src/scripts/core.rs",
+    "src/scripts/core/",
+    "scenes/test.json",
+    "inputs/",
+    "src/scripts/scenes_test.rs",
+    "src/scripts/scenes_test/",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "clippy.toml",
+    "src/lib.rs",
+    "src/main.rs",
+    "src/scripts.rs",
+    "src/controls.rs",
+    "bindings.json",
+    "sounds.json",
+    "scenes/main.json",
+    "docs/feel-spec.json",
+    "docs/levels/routes/response.json"
+   ],
+   "depends": [
+    "mechanics",
+    "playtest-harness",
+    "completion-contract",
+    "audio-direction"
+   ],
+   "accept": [
+    "bot completes the greybox loop at least once",
+    "the greybox plays the loop, choices and first minute of docs/core-loop.json, and the bot log has action, success, fail and choice events",
+    "no errors in forjia engine logs",
+    "the engine input map binds every action of docs/platform.json for every scheme of every profile (touch on mobile, keyboard, mouse and gamepad on PC)",
+    "the running game reads those bindings: the evidence names, for each action and scheme, the bot run (touch:<target id> controls on a mobile profile) or the automated test that sent the declared key, button or gesture through the game's own input code, and the event or state value that answered it; a map no code reads does not count",
+    "every action answers its press at once: forjia play run on docs/levels/routes/response.json, a route with one response step per action of docs/platform.json, passes with 3 frames or fewer each",
+    "the greybox plays the decision of docs/signature-rule.json, logs a `rule` event per consequence and has the test start `off`, which no menu shows",
+    "forjia run game-code-quality/check_code_size.py <owned paths> --baseline .forjia/code-size-baseline.json exits 0; the plan refuses `review` until it does"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "done",
+   "attempts": 0,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "fun-gate",
+   "phase": "fun-gate",
+   "role": "qa",
+   "title": "Bot fun gate: hypothesis, bot rounds, one change per round to the core code and the mechanics sheet, a fresh fun review each round, reviewer verdict",
+   "skills": [
+    "find-the-fun",
+    "fun-review",
+    "design-lessons",
+    "mechanics-design",
+    "playtesting",
+    "signature-rule"
+   ],
+   "owns": [],
+   "depends": [
+    "core-loop"
+   ],
+   "accept": [
+    "forjia run find-the-fun/check_fun_gate.py .forjia/fun-gate.json --require-passed exits 0",
+    "forjia run fun-review/fun_review.py play on the last round's bot logs with --out .forjia/fun/review.json exits 0",
+    "a fresh reviewer, not the worker, scores .forjia/fun/review.json (fun-review) and forjia run fun-review/fun_review.py verdict .forjia/fun/review.json exits 0",
+    "forjia run signature-rule/signature.py play docs/signature-rule.json --on .forjia/bot-runs/ --off .forjia/rule-off/ --greybox exits 0: the same routes go another way without the rule"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "done",
+   "attempts": 0,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "level-progression",
+   "phase": "production",
+   "role": "designer",
+   "title": "Level progression: which mechanic each level introduces, what it builds on and its planned difficulty, one entry per level task id of the whole game (content.levels), also when a trial builds only the first ones",
+   "skills": [
+    "level-design",
+    "design-lessons",
+    "puzzle",
+    "platform-profile",
+    "signature-rule"
+   ],
+   "owns": [
+    "docs/levels/progression.json",
+    "docs/design-review-levels.json"
+   ],
+   "depends": [
+    "fun-gate",
+    "production-plan",
+    "completion-contract"
+   ],
+   "accept": [
+    "forjia run level-design/check_progression.py docs/levels/progression.json --mechanics docs/mechanics.json exits 0",
+    "forjia run signature-rule/signature.py levels docs/signature-rule.json docs/levels/progression.json exits 0: each level plays another consequence of the rule",
+    "forjia run design-lessons/lessons.py review docs/design-review-levels.json --areas level-design,pacing exits 0",
+    "every level planned to last within levels.minutes of each profile in docs/platform.json",
+    "the levels carry the opening, middle and climax of docs/completion.json, and the last one leads into its ending"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "level-01",
+   "phase": "production",
+   "role": "designer",
+   "title": "Level 01 built from its progression entry, guided and paced",
+   "skills": [
+    "level-design",
+    "playthrough-bot",
+    "game-soul",
+    "puzzle",
+    "engine-forjia",
+    "platform-profile"
+   ],
+   "owns": [
+    "scenes/level-01.json",
+    "scenes/levels/level-01/",
+    "docs/levels/level-01.json",
+    "docs/levels/routes/level-01.json"
+   ],
+   "depends": [
+    "level-progression"
+   ],
+   "accept": [
+    "level-design review gate passes",
+    "forjia play run docs/levels/routes/level-01.json exits 0: the bot finishes level 01 from its start through the controls (playthrough-bot)",
+    "forjia run level-design/check_level.py docs/levels/level-01.json --bot-log .forjia/bot-runs/level-01/ exits 0"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "done",
+   "attempts": 0,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "level-02",
+   "phase": "production",
+   "role": "designer",
+   "title": "Level 02 built from its progression entry, guided and paced",
+   "skills": [
+    "level-design",
+    "playthrough-bot",
+    "game-soul",
+    "puzzle",
+    "engine-forjia",
+    "platform-profile"
+   ],
+   "owns": [
+    "scenes/level-02.json",
+    "scenes/levels/level-02/",
+    "docs/levels/level-02.json",
+    "docs/levels/routes/level-02.json"
+   ],
+   "depends": [
+    "level-progression"
+   ],
+   "accept": [
+    "level-design review gate passes",
+    "forjia play run docs/levels/routes/level-02.json exits 0: the bot finishes level 02 from its start through the controls (playthrough-bot)",
+    "forjia run level-design/check_level.py docs/levels/level-02.json --bot-log .forjia/bot-runs/level-02/ exits 0"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "review",
+   "attempts": 1,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "level-03",
+   "phase": "production",
+   "role": "designer",
+   "title": "Level 03 built from its progression entry, guided and paced",
+   "skills": [
+    "level-design",
+    "playthrough-bot",
+    "game-soul",
+    "puzzle",
+    "engine-forjia",
+    "platform-profile"
+   ],
+   "owns": [
+    "scenes/level-03.json",
+    "scenes/levels/level-03/",
+    "docs/levels/level-03.json",
+    "docs/levels/routes/level-03.json"
+   ],
+   "depends": [
+    "level-progression"
+   ],
+   "accept": [
+    "level-design review gate passes",
+    "forjia play run docs/levels/routes/level-03.json exits 0: the bot finishes level 03 from its start through the controls (playthrough-bot)",
+    "forjia run level-design/check_level.py docs/levels/level-03.json --bot-log .forjia/bot-runs/level-03/ exits 0"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "doing",
+   "attempts": 0,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "level-04",
+   "phase": "production",
+   "role": "designer",
+   "title": "Level 04 built from its progression entry, guided and paced",
+   "skills": [
+    "level-design",
+    "playthrough-bot",
+    "game-soul",
+    "puzzle",
+    "engine-forjia",
+    "platform-profile"
+   ],
+   "owns": [
+    "scenes/level-04.json",
+    "scenes/levels/level-04/",
+    "docs/levels/level-04.json",
+    "docs/levels/routes/level-04.json"
+   ],
+   "depends": [
+    "level-progression"
+   ],
+   "accept": [
+    "level-design review gate passes",
+    "forjia play run docs/levels/routes/level-04.json exits 0: the bot finishes level 04 from its start through the controls (playthrough-bot)",
+    "forjia run level-design/check_level.py docs/levels/level-04.json --bot-log .forjia/bot-runs/level-04/ exits 0"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "level-05",
+   "phase": "production",
+   "role": "designer",
+   "title": "Level 05 built from its progression entry, guided and paced",
+   "skills": [
+    "level-design",
+    "playthrough-bot",
+    "game-soul",
+    "puzzle",
+    "engine-forjia",
+    "platform-profile"
+   ],
+   "owns": [
+    "scenes/level-05.json",
+    "scenes/levels/level-05/",
+    "docs/levels/level-05.json",
+    "docs/levels/routes/level-05.json"
+   ],
+   "depends": [
+    "level-progression"
+   ],
+   "accept": [
+    "level-design review gate passes",
+    "forjia play run docs/levels/routes/level-05.json exits 0: the bot finishes level 05 from its start through the controls (playthrough-bot)",
+    "forjia run level-design/check_level.py docs/levels/level-05.json --bot-log .forjia/bot-runs/level-05/ exits 0"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "level-06",
+   "phase": "production",
+   "role": "designer",
+   "title": "Level 06 built from its progression entry, guided and paced",
+   "skills": [
+    "level-design",
+    "playthrough-bot",
+    "game-soul",
+    "puzzle",
+    "engine-forjia",
+    "platform-profile"
+   ],
+   "owns": [
+    "scenes/level-06.json",
+    "scenes/levels/level-06/",
+    "docs/levels/level-06.json",
+    "docs/levels/routes/level-06.json"
+   ],
+   "depends": [
+    "level-progression"
+   ],
+   "accept": [
+    "level-design review gate passes",
+    "forjia play run docs/levels/routes/level-06.json exits 0: the bot finishes level 06 from its start through the controls (playthrough-bot)",
+    "forjia run level-design/check_level.py docs/levels/level-06.json --bot-log .forjia/bot-runs/level-06/ exits 0"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "characters",
+   "phase": "production",
+   "role": "artist",
+   "title": "Player and character art, rigged and animated, in the engine",
+   "skills": [
+    "art-style-profiles",
+    "art-2d",
+    "tilemaps",
+    "animation",
+    "character-design",
+    "game-soul",
+    "visual-review"
+   ],
+   "owns": [
+    "scenes/characters/",
+    "art-source/characters/",
+    "docs/characters/"
+   ],
+   "depends": [
+    "fun-gate",
+    "art-direction"
+   ],
+   "accept": [
+    "asset checks pass (forjia asset check)",
+    "capture of each character in the engine",
+    "forjia review visual-verdict .forjia/visual/characters/review.json exits 0: poses, proportions, lighting and style judged against the concept art (visual-review)"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "doing",
+   "attempts": 0,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "environment-art",
+   "phase": "production",
+   "role": "artist",
+   "title": "Environment, scenery and prop art with lighting, every level in the same style",
+   "skills": [
+    "art-style-profiles",
+    "art-2d",
+    "tilemaps",
+    "set-dressing",
+    "lighting-and-mood",
+    "texture-painting",
+    "composition-and-framing",
+    "game-soul",
+    "visual-review"
+   ],
+   "owns": [
+    "scenes/environment/",
+    "scenes/props/",
+    "art-source/environment/",
+    "art-source/props/",
+    "docs/dressing/",
+    ".forjia/soul/rule-seen-levels.json",
+    "scenes/shaders/"
+   ],
+   "depends": [
+    "fun-gate",
+    "art-direction"
+   ],
+   "accept": [
+    "forjia run signature-rule/signature.py seen docs/signature-rule.json .forjia/soul/rule-seen-levels.json exits 0: engine captures of the levels show the rule in two or more states, without HUD or text (format: the blank <skills>/signature-rule/assets/rule-seen.json)",
+    "forjia run signature-rule/signature.py seen docs/signature-rule.json .forjia/soul/rule-seen-levels.json --judged exits 0: the reviewer, not the worker, read the rule in the captures before opening the file",
+    "every level has docs/dressing/<level>.json: who uses the place, what happened there, its groups of things, wear with a cause and no equal copies side by side (set-dressing)",
+    "asset checks pass",
+    "capture of each level with final art",
+    "forjia run art-style-profiles/style_profile.py check exits 0 on each level capture with the brief's style_family",
+    "forjia run composition-and-framing/focal_check.py exits 0 on each level's landmark capture with --focus on the landmark, or its thumbnail read names the landmark",
+    "forjia review visual-verdict .forjia/visual/environment-art/review.json exits 0: poses, proportions, lighting and style judged against the concept art (visual-review)",
+    "forjia review visual-verdict .forjia/visual/levels/review.json exits 0: each level capture, prepared with forjia review visual --target set to the brief's visual_target, else its style_family (plus --references docs/style-references when it holds images), has every pillar of the style target (the AAA target with visual_target aaa) scored 0 to 4 with evidence and gap by the reviewer, who gives the percent and the three widest gaps as evidence (visual-review)"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "vfx",
+   "phase": "production",
+   "role": "artist",
+   "title": "Visual effects for every player action and hit",
+   "skills": [
+    "vfx",
+    "art-style-profiles",
+    "game-feel",
+    "game-soul"
+   ],
+   "owns": [
+    "scenes/vfx/"
+   ],
+   "depends": [
+    "fun-gate",
+    "art-direction"
+   ],
+   "accept": [
+    "vfx review gate passes",
+    "forjia run vfx/check_vfx_sheet.py scenes/vfx/vfx-sheet.csv --played .forjia/bot-runs/ exits 0: every effect started in a bot run",
+    "forjia review visual-verdict .forjia/visual/vfx/review.json exits 0: captures of the main action, with effects judged pass and none n/a"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "doing",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "dialogue",
+   "phase": "production",
+   "role": "designer",
+   "title": "Dialogue and quests written and wired",
+   "skills": [
+    "dialogue-writing",
+    "dialogue-systems",
+    "quest-design",
+    "game-soul"
+   ],
+   "owns": [
+    "scenes/dialogue/",
+    "scenes/quests/"
+   ],
+   "depends": [
+    "fun-gate",
+    "story"
+   ],
+   "accept": [
+    "the validation of dialogue-systems (Core workflow, step 7) exits 0 or returns no problems: no missing target, dead end, undeclared variable or unreachable node",
+    "forjia run dialogue-writing/check_lines.py scenes/dialogue/lines.csv exits 0",
+    "a bot run through every conversation, through the game's own dialogue code, with forjia play run --out .forjia/bot-runs/dialogue/<route id>: the route starts in a test scene of its own under scenes/dialogue/, because `integration` wires the conversations into the game later; and forjia run narrative-review/narrative_review.py play .forjia/bot-runs/dialogue/ exits 0: no line repeated inside a minute, no long stretch without control, an objective always active",
+    "forjia run narrative-review/narrative_review.py export scenes/dialogue/ scenes/cinematics/ --writer game-designer,game-artist exits 0: scenes.csv says what is on the screen, what the player knows and what happens in each scene, and every line has its plain `meaning`",
+    "once a cold reader followed every line, the reviewer, not the writer, compares and scores .forjia/narrative/review.json (narrative-review) and forjia run narrative-review/narrative_review.py verdict .forjia/narrative/review.json exits 0",
+    "forjia run game-soul/check_soul.py text --bible docs/style-bible.md scenes/dialogue/ scenes/quests/ exits 0"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "todo",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "cinematics",
+   "phase": "production",
+   "role": "artist",
+   "title": "Intro, key story moments and ending cinematics, each skippable",
+   "skills": [
+    "dialogue-writing",
+    "cutscene-script",
+    "cinematics-and-camera",
+    "storyboard-and-previs",
+    "cinematography",
+    "composition-and-framing",
+    "endings",
+    "game-soul"
+   ],
+   "owns": [
+    "scenes/cinematics/"
+   ],
+   "depends": [
+    "fun-gate",
+    "art-direction",
+    "dialogue"
+   ],
+   "accept": [
+    "capture of each cinematic",
+    "forjia run cutscene-script/check_script.py exits 0 on each script in scenes/cinematics/scripts/ with --lines scenes/cinematics/lines.csv",
+    "forjia run narrative-review/narrative_review.py export scenes/dialogue/ scenes/cinematics/ --writer game-designer,game-artist exits 0: scenes.csv says what is on the screen, what the player knows and what happens in each scene, and every line has its plain `meaning`",
+    "once a cold reader followed every line, the reviewer, not the writer, compares and scores .forjia/narrative/review.json (narrative-review) and forjia run narrative-review/narrative_review.py verdict .forjia/narrative/review.json exits 0",
+    "forjia run storyboard-and-previs/animatic_check.py exits 0 on each scene's animatic.csv with --shots on its shot list",
+    "forjia run cinematography/lens_calc.py plan exits 0 on each scene's lens-plan.csv"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "skipped",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "sfx",
+   "phase": "production",
+   "role": "audio",
+   "title": "Sound effects for every event in the audio map, all from the bible's sound world",
+   "skills": [
+    "audio-sourcing",
+    "audio-sfx",
+    "audio-to-engine",
+    "game-soul"
+   ],
+   "owns": [
+    "sounds/sfx/",
+    "art-source/audio/sfx/"
+   ],
+   "depends": [
+    "fun-gate",
+    "audio-direction"
+   ],
+   "accept": [
+    "forjia audio report within the audio direction targets",
+    "forjia run audio-to-engine/check_audio_map.py files docs/audio-map.json --only sfx exits 0",
+    "forjia run audio-sourcing/check_sound_sources.py . exits 0"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "doing",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "music",
+   "phase": "production",
+   "role": "audio",
+   "title": "Music for every game state in the audio map (title, every level, ending), one score with the bible's instruments and motif, looping cleanly",
+   "skills": [
+    "audio-sourcing",
+    "music-production",
+    "adaptive-music",
+    "audio-to-engine",
+    "game-soul"
+   ],
+   "owns": [
+    "sounds/music/",
+    "art-source/audio/music/",
+    "docs/audio-map.json"
+   ],
+   "depends": [
+    "fun-gate",
+    "audio-direction",
+    "level-progression"
+   ],
+   "accept": [
+    "forjia run audio-to-engine/check_audio_map.py plan docs/audio-map.json --bible docs/style-bible.md --levels docs/levels/progression.json exits 0",
+    "forjia run audio-to-engine/check_audio_map.py files docs/audio-map.json --only music exits 0",
+    "loop_check.py (music-production) passes on every music file",
+    "adaptive-music review gate passes"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "audio-system",
+   "phase": "production",
+   "role": "programmer",
+   "title": "Music player and sound events: each game state starts its cue from docs/audio-map.json on the beat or with a crossfade, each event plays its sound, and the harness logs state and audio events",
+   "skills": [
+    "audio-design",
+    "audio-to-engine",
+    "engine-forjia",
+    "game-code-quality"
+   ],
+   "owns": [
+    "sounds/system/",
+    "src/scripts/audio_system.rs",
+    "src/scripts/audio_system/"
+   ],
+   "depends": [
+    "fun-gate",
+    "audio-direction"
+   ],
+   "accept": [
+    "a test enters every state of docs/audio-map.json and fires every event, with a generated placeholder tone for any file not delivered yet, and the harness log shows the music and sound of each",
+    "on the web, audio starts on the first player input (no suspended AudioContext)",
+    "forjia run game-code-quality/check_code_size.py <owned paths> --baseline .forjia/code-size-baseline.json exits 0; the plan refuses `review` until it does"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "review",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "hud",
+   "phase": "production",
+   "role": "ui",
+   "title": "HUD that shows what the player needs, in the art direction",
+   "skills": [
+    "game-code-quality",
+    "ui-hud-design",
+    "ui-art-direction",
+    "art-style-profiles",
+    "game-soul",
+    "platform-profile"
+   ],
+   "owns": [
+    "scenes/ui/hud/",
+    "src/scripts/ui_hud.rs",
+    "src/scripts/ui_hud/",
+    "scenes/ui/theme/",
+    "src/scripts/ui_theme.rs",
+    "src/scripts/ui_theme/",
+    "docs/hud-spec.csv",
+    "docs/ui-theme.json",
+    "docs/ui-style-guide.md",
+    "docs/ui-mockup.svg"
+   ],
+   "depends": [
+    "fun-gate",
+    "art-direction",
+    "platform-plan"
+   ],
+   "accept": [
+    "ui-hud-design review gate passes",
+    "forjia run platform-profile/check_platform.py ui .forjia/platform/ui/ --plan docs/platform.json --screens <every HUD screen of docs/platform.json> exits 0 with a dump of each at every resolution of every profile",
+    "forjia run game-code-quality/check_code_size.py <owned paths> --baseline .forjia/code-size-baseline.json exits 0; the plan refuses `review` until it does"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "done",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "menus",
+   "phase": "production",
+   "role": "ui",
+   "title": "Title, pause and settings menus",
+   "skills": [
+    "game-code-quality",
+    "menu-system",
+    "settings-and-options",
+    "game-soul",
+    "platform-profile"
+   ],
+   "owns": [
+    "scenes/ui/menus/",
+    "src/scripts/ui_menus.rs",
+    "src/scripts/ui_menus/",
+    "docs/menu-flow.json",
+    "docs/settings-spec.json"
+   ],
+   "depends": [
+    "hud"
+   ],
+   "accept": [
+    "menu-system and settings-and-options review gates pass",
+    "forjia run platform-profile/check_platform.py ui .forjia/platform/ui/ --plan docs/platform.json --screens <the screens of docs/platform.json that this task builds> exits 0 with a dump of each at every resolution of every profile",
+    "every screen and item of the menus is in docs/menu-flow.json (menu-system), so the test plan covers it",
+    "forjia run game-code-quality/check_code_size.py <owned paths> --baseline .forjia/code-size-baseline.json exits 0; the plan refuses `review` until it does"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "test-plan",
+   "phase": "production",
+   "role": "qa",
+   "title": "Test plan of every mechanic, mechanic limit, combination, menu screen, button, cancel and game flow, and one checked bot route per case the delivery asks for; the cases are played once, in feature-qa",
+   "skills": [
+    "feature-qa",
+    "playthrough-bot",
+    "menu-system",
+    "mechanics-design"
+   ],
+   "owns": [
+    "docs/qa/"
+   ],
+   "depends": [
+    "menus",
+    "fun-gate"
+   ],
+   "accept": [
+    "forjia run feature-qa/qa_cases.py plan --mechanics docs/mechanics.json --menus docs/menu-flow.json --out docs/qa/test-plan.json --check exits 0",
+    "forjia play cases exits 0: the menu routes are written from docs/menu-flow.json and docs/qa/menu-input.json, and only the cases it lists under by_hand are written by hand",
+    "forjia play validate docs/qa/cases/*.json exits 0",
+    "forjia run feature-qa/qa_cases.py check docs/qa/test-plan.json --delivery playable --routes-only exits 0: every mechanic, screen, button and flow case has a route that proves something"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "save",
+   "phase": "systems",
+   "role": "programmer",
+   "title": "Save and load, with versioned data",
+   "skills": [
+    "save-systems",
+    "game-code-quality"
+   ],
+   "owns": [
+    "scenes/save/",
+    "src/scripts/save.rs",
+    "src/scripts/save/"
+   ],
+   "depends": [
+    "fun-gate"
+   ],
+   "accept": [
+    "save, quit and load round-trip test passes",
+    "forjia run game-code-quality/check_code_size.py <owned paths> --baseline .forjia/code-size-baseline.json exits 0; the plan refuses `review` until it does"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "todo",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "onboarding",
+   "phase": "systems",
+   "role": "designer",
+   "title": "First minutes teach the controls without walls of text",
+   "skills": [
+    "ux-onboarding",
+    "game-text",
+    "platform-profile"
+   ],
+   "owns": [
+    "scenes/onboarding/",
+    "scenes/text/",
+    "docs/onboarding-plan.csv",
+    "docs/usability-checklist.md"
+   ],
+   "depends": [
+    "level-progression",
+    "hud"
+   ],
+   "accept": [
+    "ux-onboarding review gate passes",
+    "forjia run game-text/check_game_text.py scenes/text/game-text.csv exits 0: no hard-coded keys, every text within its limit",
+    "a fresh bot run with no prior knowledge finishes the first level",
+    "prompts show the active device's controls: gestures on mobile, keys and gamepad buttons on PC"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "todo",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "accessibility",
+   "phase": "systems",
+   "role": "ui",
+   "title": "Accessibility options for the scope",
+   "skills": [
+    "accessibility"
+   ],
+   "owns": [
+    "scenes/ui/accessibility/",
+    "src/scripts/ui_accessibility.rs",
+    "src/scripts/ui_accessibility/",
+    "docs/accessibility-checklist.md"
+   ],
+   "depends": [
+    "menus"
+   ],
+   "accept": [
+    "accessibility checklist passes for the scope"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "todo",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "localization",
+   "phase": "systems",
+   "role": "ui",
+   "title": "Strings extracted and translated into the brief's languages",
+   "skills": [
+    "localization"
+   ],
+   "owns": [
+    "scenes/locale/",
+    "src/scripts/locale.rs",
+    "src/scripts/locale/"
+   ],
+   "depends": [
+    "dialogue",
+    "cinematics",
+    "menus",
+    "onboarding",
+    "accessibility"
+   ],
+   "accept": [
+    "localization string check passes"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "todo",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "audio-mix",
+   "phase": "systems",
+   "role": "audio",
+   "title": "Final mix, buses, ducking and spatial audio",
+   "skills": [
+    "audio-mix",
+    "spatial-audio"
+   ],
+   "owns": [
+    "sounds/mix/",
+    "docs/spatial-audio.json"
+   ],
+   "depends": [
+    "sfx",
+    "music"
+   ],
+   "accept": [
+    "audio-mix review gate passes"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "todo",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "integration",
+   "phase": "systems",
+   "role": "programmer",
+   "title": "Everything wired into one game: main scene, flow from title to ending, music in every state and a sound for every event",
+   "skills": [
+    "engine-forjia",
+    "game-code-quality",
+    "verify",
+    "playthrough-bot",
+    "game-completion"
+   ],
+   "owns": [
+    "scenes/main/",
+    "src/scripts/main.rs",
+    "src/scripts/main/",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "clippy.toml",
+    "src/lib.rs",
+    "src/main.rs",
+    "src/scripts.rs",
+    "src/controls.rs",
+    "bindings.json",
+    "sounds.json",
+    "scenes/main.json",
+    "docs/levels/routes/game.json",
+    "docs/levels/routes/game/"
+   ],
+   "depends": [
+    "level-progression",
+    "level-01",
+    "level-02",
+    "level-03",
+    "level-04",
+    "level-05",
+    "level-06",
+    "characters",
+    "environment-art",
+    "vfx",
+    "dialogue",
+    "cinematics",
+    "sfx",
+    "music",
+    "audio-system",
+    "hud",
+    "menus",
+    "test-plan",
+    "save",
+    "onboarding",
+    "accessibility",
+    "localization",
+    "audio-mix"
+   ],
+   "accept": [
+    "bot plays from the title screen to the end of the last level",
+    "docs/levels/routes/game.json is the route whose level is `game`, from the title to the state after the ending, and docs/levels/routes/game/ holds one for each other ending and one that loses",
+    "forjia play check .forjia/bot-runs --levels docs/levels/progression.json exits 0: every level finished from its start, without cheats or engine errors",
+    "forjia run fun-review/fun_review.py depth docs/core-loop.json .forjia/bot-runs exits 0: every progression step, variation and choice of the card met in play, the loop repeated",
+    "no errors in forjia engine logs",
+    "the running game shows or plays every finished row of docs/assets.csv: the evidence names the capture or the bot log where each one appears, and no placeholder is left",
+    "forjia run level-design/check_progression.py docs/levels/progression.json --mechanics docs/mechanics.json --levels docs/levels/ exits 0",
+    "forjia run audio-to-engine/check_audio_map.py files docs/audio-map.json exits 0",
+    "forjia run audio-to-engine/check_audio_map.py play docs/audio-map.json .forjia/bot-runs/integration/ exits 0: every state visited with its music, every sound heard",
+    "the bot plays from the title screen to the end on every profile of docs/platform.json, at each profile's base resolution with its input scheme",
+    "forjia run game-completion/check_completion.py play --root . exits 0: one run goes from the title through the opening, middle and climax to an ending and the screen after it, every ending, the lose screen and every genre piece of docs/completion.json met in play",
+    "forjia run signature-rule/signature.py play docs/signature-rule.json --on .forjia/bot-runs/ --off .forjia/rule-off/ --levels docs/levels/progression.json exits 0, with the level routes played again without the rule",
+    "forjia run game-code-quality/check_code_size.py <owned paths> --baseline .forjia/code-size-baseline.json exits 0; the plan refuses `review` until it does"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": [],
+   "gate": "code",
+   "long": true
+  },
+  {
+   "id": "soul-review",
+   "phase": "polish",
+   "role": "qa",
+   "title": "Soul and cohesion review of the whole game: clich\u00e9 scan of every player-facing text, the screenshot test on title, levels, ending, a text and a music clip, and every capture, cue and sound judged against the bible's cohesion rules (workflow: game-soul, bible-and-review reference)",
+   "skills": [
+    "game-soul",
+    "verify"
+   ],
+   "owns": [
+    ".forjia/soul/screenshot-test.json",
+    ".forjia/soul/cohesion.json",
+    "docs/soul-review.md"
+   ],
+   "depends": [
+    "integration"
+   ],
+   "accept": [
+    "forjia run game-soul/check_soul.py cohesion .forjia/soul/cohesion.json --bible docs/style-bible.md --levels docs/levels/progression.json exits 0",
+    "forjia run game-soul/check_soul.py text --bible docs/style-bible.md <every folder with player-facing text> exits 0",
+    "forjia run game-soul/check_soul.py screenshots .forjia/soul/screenshot-test.json exits 0",
+    "the guardian accepts docs/soul-review.md"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "platform-review",
+   "phase": "polish",
+   "role": "qa",
+   "title": "Platform review: every screen captured and dumped at every resolution of every profile; nothing clipped, stretched or outside the safe area, and the mobile game reads as made for phones, not the PC game shrunk (workflow: platform-profile, plan-and-review reference)",
+   "skills": [
+    "platform-profile",
+    "verify"
+   ],
+   "owns": [
+    ".forjia/platform/",
+    "docs/platform-review.md"
+   ],
+   "depends": [
+    "integration"
+   ],
+   "accept": [
+    "forjia run platform-profile/check_platform.py plan docs/platform.json --brief .forjia/brief.json exits 0",
+    "forjia run platform-profile/check_platform.py ui .forjia/platform/ui/ --plan docs/platform.json exits 0",
+    "forjia play screens exits 0: every screen captured at every resolution of every profile",
+    "forjia run platform-profile/check_platform.py captures .forjia/platform/captures/ --plan docs/platform.json exits 0",
+    "docs/platform-review.md names each capture judged and what was fixed"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "feature-qa",
+   "phase": "polish",
+   "role": "qa",
+   "title": "Play every test case the delivery asks for once on the wired game: every mechanic, every menu screen and button, pause, game over and retry, settings, save and continue; each failure goes back as a fix request, and only what changed is replayed",
+   "skills": [
+    "feature-qa",
+    "playthrough-bot",
+    "playtesting"
+   ],
+   "owns": [
+    "docs/qa/"
+   ],
+   "depends": [
+    "integration"
+   ],
+   "accept": [
+    "forjia run feature-qa/qa_cases.py plan --mechanics docs/mechanics.json --menus docs/menu-flow.json --out docs/qa/test-plan.json --check exits 0: no mechanic, screen or button was added since the plan",
+    "forjia run feature-qa/qa_cases.py check docs/qa/test-plan.json --delivery playable --runs .forjia/bot-runs/feature-qa/ --report docs/qa/coverage.md exits 0",
+    "docs/qa/issues.md has no open issue on a case the delivery asks for; cases marked later in docs/qa/coverage.md stay listed for the polish round"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "performance",
+   "phase": "release",
+   "role": "programmer",
+   "title": "Frame time, memory, loading and build size inside budget; a fix in a file another task owns goes in requests",
+   "skills": [
+    "performance-budgets",
+    "engine-optimization",
+    "gpu-profiling",
+    "loading-and-streaming",
+    "platform-profile"
+   ],
+   "owns": [
+    "docs/performance.md",
+    "docs/gpu/",
+    "docs/perf-log.json",
+    "docs/load-report.json",
+    "docs/load-reports/"
+   ],
+   "depends": [
+    "integration"
+   ],
+   "accept": [
+    "performance-budgets review gate passes on the target settings",
+    "docs/performance.md gives the frame queue, V-Sync and audio buffer values the build ships with (references/responsiveness.md of gamedev-method) and says that the delay through the screen and the speakers is not measured, unless a person filmed it",
+    "docs/performance.md names each profile's lowest_hardware from the brief and says whether the figures were measured on it or on a stronger machine; figures from a stronger machine are reported as not proven on it",
+    "each profile of docs/platform.json holds its performance budget at its base resolution (mobile: frame cap held through the soak with its headroom)",
+    "for every profile whose frame is GPU-bound, forjia run gpu-profiling/gpu_frame_check.py docs/gpu/<profile>-timings.csv --budget docs/gpu/gpu-budget.json --device <profile> exits 0"
+   ],
+   "human": false,
+   "essential": false,
+   "status": "todo",
+   "attempts": 0,
+   "notes": [],
+   "long": true
+  },
+  {
+   "id": "release-build",
+   "phase": "release",
+   "role": "programmer",
+   "title": "Release builds for every target, run once each",
+   "skills": [
+    "build-and-ship",
+    "release-checklist",
+    "privacy-policy",
+    "engine-forjia"
+   ],
+   "owns": [
+    "build/",
+    "CREDITS.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "clippy.toml",
+    "docs/release-checklist.md",
+    "docs/build-matrix.md",
+    "docs/privacy/"
+   ],
+   "depends": [
+    "performance",
+    "feature-qa"
+   ],
+   "accept": [
+    "release-checklist review gate passes",
+    "forjia run patent-check/check_patents.py docs/patents.json --mechanics docs/mechanics.json --release exits 0, or the only problems left are rows with no web access or waiting for a lawyer, and the report names them as the person's to close before publishing",
+    "each build starts and reaches the title screen",
+    "CREDITS.md at the project root lists every author, tool, font, sound effect and music track with its licence (docs/assets.csv, THIRD_PARTY_NOTICES.md), and every build folder holds a copy"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "store-page",
+   "phase": "release",
+   "role": "designer",
+   "title": "Store page text, captures and upload steps ready; the upload is the person's",
+   "skills": [
+    "store-listing",
+    "steam-publish",
+    "itch-publish",
+    "release-checklist",
+    "publish-guide",
+    "composition-and-framing"
+   ],
+   "owns": [
+    "store/",
+    "docs/stores/"
+   ],
+   "depends": [
+    "release-build"
+   ],
+   "accept": [
+    "forjia run store-listing/check_listing.py store/listing.json exits 0 for every store the targets need, with its text, images and captures from the release build",
+    "forjia run composition-and-framing/focal_check.py exits 0 on each store screenshot with --focus on its subject, or its thumbnail read names the subject",
+    "when a target has a store that publish_path.py knows, forjia run publish-guide/publish_path.py check docs/stores/path-<store>.md exits 0 for the first of them; the person's steps stay open, or [~] with a reason"
+   ],
+   "human": true,
+   "essential": false,
+   "status": "todo",
+   "attempts": 0,
+   "notes": []
+  },
+  {
+   "id": "final-review",
+   "phase": "release",
+   "role": "qa",
+   "title": "Check the whole game against every acceptance criterion in the brief, and that music plays in every state and the game reads as one style, and write the evidence; a fresh reviewer then judges it",
+   "skills": [
+    "verify",
+    "playthrough-bot",
+    "fun-review",
+    "feature-qa",
+    "game-completion"
+   ],
+   "owns": [
+    "docs/final-review.md"
+   ],
+   "depends": [
+    "release-build",
+    "soul-review",
+    "platform-review",
+    "feature-qa"
+   ],
+   "accept": [
+    "forjia run release-checklist/delivery_gate.py --root . --build build/<platform> exits 0 for every target: docs/qa/coverage.md written by feature-qa with every case the delivery asks for green, the bot heard the music for at least 8 s in a row (unless the person asked for no music), depth shown in play, the ending reached from the title (docs/completion.json), the known errors answered and measured in play, every other task done and judged, CREDITS.md at the root and in every build; no pass file the worker wrote counts",
+    "every acceptance criterion has evidence and passes",
+    "every row of the brief's viability has in `result` what turned out to be true, with its evidence",
+    "the game holds everything the brief's content includes and nothing its content or constraints leave out; docs/final-review.md lists each with where it was seen",
+    "forjia run fun-review/fun_review.py play on the full bot runs from the title to the ending exits 0, and a fresh reviewer's scores pass forjia run fun-review/fun_review.py verdict; docs/final-review.md lists the three widest fun gaps",
+    "forjia play check .forjia/bot-runs --levels docs/levels/progression.json --full-game exits 0 (--first N in a trial)",
+    "docs/final-review.md links docs/qa/coverage.md and names the cases it marks later; no case is replayed here, except the cases of a mechanic or screen changed after feature-qa",
+    "forjia run audio-to-engine/check_audio_map.py play docs/audio-map.json on the full bot run from the title to the ending exits 0",
+    "docs/soul-review.md shows the soul and cohesion checks passed",
+    "docs/platform-review.md shows every profile and resolution passed",
+    "docs/final-review.md has a style target section (the AAA target with visual_target aaa): the percent of the target reached per level from forjia review visual-verdict, the three widest gaps and what would close each, never rounded up"
+   ],
+   "human": false,
+   "essential": true,
+   "status": "todo",
+   "attempts": 0,
+   "notes": [],
+   "gate": "delivery"
+  }
+ ],
+ "log": []
+}
