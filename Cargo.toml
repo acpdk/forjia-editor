@@ -9,12 +9,16 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
+forjia-agent = { path = "crates/forjia-agent" }
 forjia-board = { path = "crates/forjia-board" }
 forjia-project = { path = "crates/forjia-project" }
+agent-client-protocol = { version = "5.10", features = ["process"] }
+async-io = "2"
 clap = { version = "4", features = ["derive"] }
-eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "wayland", "wgpu", "x11"] }
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "persistence", "wayland", "wgpu", "x11"] }
 egui_kittest = { version = "0.38.1", default-features = false, features = ["wgpu"] }
 emath = { version = "0.38.1", features = ["serde"] }
+futures = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rfd = "0.18"
 serde = { version = "1", features = ["derive"] }

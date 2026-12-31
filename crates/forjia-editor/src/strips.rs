@@ -1,8 +1,8 @@
 //! The bars around the board: menus, stages, tools and state.
 
 use eframe::egui::{
-    Align, Button, Color32, Key, KeyboardShortcut, Layout, MenuBar, Modifiers, Pos2, Response,
-    RichText, Role, Sense, Stroke, Ui, Vec2, WidgetInfo,
+    Align, Button, Color32, Key, KeyboardShortcut, Layout, MenuBar, Modifiers, Pos2, Rect,
+    Response, RichText, Role, Sense, Stroke, ThemePreference, Ui, Vec2, WidgetInfo,
 };
 use forjia_project::{StageState, Status};
 
@@ -18,7 +18,9 @@ const MARK_WIDTH: f32 = 14.0;
 /// Menus and the name of the game.
 pub fn menus(workspace: &mut Workspace, ui: &mut Ui) -> Option<Request> {
     let texts = workspace.texts;
-    if ui.input_mut(|input| input.consume_shortcut(&UNDO)) {
+    // While the person writes, it undoes the text.
+    let is_writing = ui.ctx().egui_wants_keyboard_input();
+    if !is_writing && ui.input_mut(|input| input.consume_shortcut(&UNDO)) {
         workspace.undo();
     }
     if ui.input_mut(|input| input.consume_shortcut(&SHOW_ALL)) {
@@ -26,6 +28,11 @@ pub fn menus(workspace: &mut Workspace, ui: &mut Ui) -> Option<Request> {
     }
     let mut request = None;
     MenuBar::new().ui(ui, |ui| {
+        anvil(ui, 20.0);
+        let name = texts.task(&workspace.game.game.name);
+        ui.label(RichText::new(name).font(theme::strong(13.0)))
+            .on_hover_text(&workspace.game.game.pitch);
+        ui.add_space(12.0);
         ui.menu_button(texts.file, |ui| {
             if ui.button(texts.open_folder).clicked() {
                 request = Some(Request::OpenFolder);
@@ -47,14 +54,48 @@ pub fn menus(workspace: &mut Workspace, ui: &mut Ui) -> Option<Request> {
                 workspace.has_to_fit = true;
             }
             ui.checkbox(&mut workspace.is_team_open, texts.team_panel);
-        });
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let name = texts.task(&workspace.game.game.name);
-            ui.label(RichText::new(name).font(theme::strong(theme::TEXT)))
-                .on_hover_text(&workspace.game.game.pitch);
+            ui.separator();
+            let mut theme = ui.ctx().options(|options| options.theme_preference);
+            for (choice, name) in [
+                (ThemePreference::System, texts.theme_system),
+                (ThemePreference::Light, texts.theme_light),
+                (ThemePreference::Dark, texts.theme_dark),
+            ] {
+                if ui.radio_value(&mut theme, choice, name).changed() {
+                    ui.ctx().set_theme(theme);
+                }
+            }
         });
     });
     request
+}
+
+/// The mark of ForjIA: an anvil and its sparks, each a rectangle of `[x, y, width, height]`.
+const ANVIL: [[f32; 4]; 11] = [
+    [28.0, 0.0, 6.0, 12.0],
+    [12.0, 6.0, 6.0, 6.0],
+    [16.0, 10.0, 6.0, 5.0],
+    [44.0, 4.0, 6.0, 6.0],
+    [39.0, 9.0, 6.0, 4.0],
+    [0.0, 17.0, 56.0, 8.0],
+    [8.0, 25.0, 39.0, 4.0],
+    [15.0, 29.0, 32.0, 3.0],
+    [25.0, 32.0, 12.0, 8.0],
+    [18.0, 40.0, 26.0, 5.0],
+    [12.0, 45.0, 37.0, 6.0],
+];
+const ANVIL_SIZE: Vec2 = Vec2::new(56.0, 51.0);
+
+/// Paints the mark of ForjIA with this width.
+pub fn anvil(ui: &mut Ui, width: f32) {
+    let scale = width / ANVIL_SIZE.x;
+    let (place, _) = ui.allocate_exact_size(ANVIL_SIZE * scale, Sense::hover());
+    let gold = theme::colors(ui.ctx()).gold;
+    for [x, y, width, height] in ANVIL {
+        let corner = place.min + Vec2::new(x, y) * scale;
+        let part = Rect::from_min_size(corner, Vec2::new(width, height) * scale);
+        ui.painter().rect_filled(part, 0.0, gold);
+    }
 }
 
 /// The stages of the game, and what is missing to pass the current one.
@@ -65,7 +106,12 @@ pub fn stages(workspace: &Workspace, ui: &mut Ui) {
             Some(Ok(flow)) => flow,
             Some(Err(error)) => {
                 let text = format!("{}: {error}", texts.stages_unknown);
-                ui.add(eframe::egui::Label::new(RichText::new(text).color(theme::RED)).truncate());
+                ui.add(
+                    eframe::egui::Label::new(
+                        RichText::new(text).color(theme::colors(ui.ctx()).red),
+                    )
+                    .truncate(),
+                );
                 return;
             }
             None => {
@@ -76,9 +122,9 @@ pub fn stages(workspace: &Workspace, ui: &mut Ui) {
         for stage in &flow.stages {
             let is_current = stage.state == StageState::Current;
             let color = if stage.state == StageState::Passed || is_current {
-                theme::INK
+                theme::colors(ui.ctx()).ink
             } else {
-                theme::SOFT_INK
+                theme::colors(ui.ctx()).soft_ink
             };
             let mark = match stage.state {
                 StageState::Passed => Status::Done,
@@ -101,7 +147,7 @@ pub fn stages(workspace: &Workspace, ui: &mut Ui) {
             None => texts.all_stages.to_owned(),
         };
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let text = RichText::new(text).color(theme::SOFT_INK);
+            let text = RichText::new(text).color(theme::colors(ui.ctx()).soft_ink);
             ui.add(eframe::egui::Label::new(text).truncate());
         });
     });
@@ -135,10 +181,11 @@ pub fn tools(workspace: &mut Workspace, ui: &mut Ui) {
 
 fn tool_button(ui: &mut Ui, tool: Tool, is_on: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
+    let colors = theme::colors(ui.ctx());
     let (fill, ink) = match (is_on, response.hovered() || response.has_focus()) {
-        (true, _) => (theme::INK, Color32::WHITE),
-        (false, true) => (theme::CHOSEN, theme::INK),
-        (false, false) => (Color32::TRANSPARENT, theme::INK),
+        (true, _) => (colors.chosen, colors.ink),
+        (false, true) => (colors.hover, colors.ink),
+        (false, false) => (Color32::TRANSPARENT, colors.soft_ink),
     };
     ui.painter().rect_filled(rect, 5.0, fill);
     let center = rect.center();
@@ -187,7 +234,9 @@ pub fn state(workspace: &Workspace, ui: &mut Ui) {
             ui.small(format!("{:.0} %", workspace.camera.zoom() * 100.0));
             let problems = workspace.board_problem.iter().chain(&workspace.game.problems);
             for problem in problems {
-                let text = RichText::new(problem).size(theme::SMALL_TEXT).color(theme::RED);
+                let text = RichText::new(problem)
+                    .size(theme::SMALL_TEXT)
+                    .color(theme::colors(ui.ctx()).red);
                 ui.add(eframe::egui::Label::new(text).truncate()).on_hover_text(problem);
             }
         });

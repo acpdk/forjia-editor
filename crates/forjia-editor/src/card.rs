@@ -1,5 +1,6 @@
 //! One task on the board. What is not built yet looks drawn by hand; what exists has clean edges.
 
+use eframe::egui::epaint::RectShape;
 use eframe::egui::text::{LayoutJob, TextFormat, TextWrapping};
 use eframe::egui::{
     Align2, Color32, CornerRadius, FontId, Painter, Rect, Stroke, StrokeKind, TextureHandle, Vec2,
@@ -25,8 +26,8 @@ pub fn paint(workspace: &Workspace, painter: &Painter, task: &Task, kind: CardKi
         CardKind::Task => paint_task(workspace, painter, task, rect, zoom),
     }
     if workspace.chosen.as_deref() == Some(&task.id) {
-        let line = Stroke::new(1.5, theme::BLUE);
-        painter.rect_stroke(rect.expand(4.0), 2.0, line, StrokeKind::Outside);
+        let line = Stroke::new(1.5, theme::colors(painter.ctx()).ink);
+        painter.rect_stroke(rect.expand(3.0), theme::CORNER + 3, line, StrokeKind::Outside);
     }
 }
 
@@ -34,7 +35,7 @@ fn paint_level(workspace: &Workspace, painter: &Painter, task: &Task, rect: Rect
     let texts = workspace.texts;
     let level = workspace.game.levels.iter().find(|level| level.id == task.id);
     let picture = workspace.pictures.get(&task.id);
-    paint_box(painter, task, rect, status::color(task.status));
+    paint_box(painter, task, rect, status::color(theme::colors(painter.ctx()), task.status));
     if let Some(picture) = picture {
         paint_picture(painter, picture, rect.shrink(zoom));
     }
@@ -49,7 +50,7 @@ fn paint_level(workspace: &Workspace, painter: &Painter, task: &Task, rect: Rect
         above,
         Align2::LEFT_CENTER,
         &name,
-        (name_font(task, 12.0 * zoom), theme::INK),
+        (name_font(task, 12.0 * zoom), theme::colors(painter.ctx()).ink),
     );
     let rest = above.with_min_x(used.right() + 8.0 * zoom);
     line(
@@ -57,7 +58,7 @@ fn paint_level(workspace: &Workspace, painter: &Painter, task: &Task, rect: Rect
         rest,
         Align2::LEFT_CENTER,
         purpose,
-        (body_font(task, 12.0 * zoom), theme::SOFT_INK),
+        (body_font(task, 12.0 * zoom), theme::colors(painter.ctx()).soft_ink),
     );
     if let (None, Some(level)) = (picture, level) {
         let inside = rect.shrink(PADDING * zoom);
@@ -65,7 +66,7 @@ fn paint_level(workspace: &Workspace, painter: &Painter, task: &Task, rect: Rect
             painter,
             inside,
             &level.remember,
-            (body_font(task, 13.0 * zoom), theme::SOFT_INK),
+            (body_font(task, 13.0 * zoom), theme::colors(painter.ctx()).soft_ink),
         );
     }
     let below = Rect::from_min_size(rect.left_bottom(), above.size());
@@ -94,14 +95,18 @@ fn paint_state(workspace: &Workspace, painter: &Painter, task: &Task, rect: Rect
         rest,
         Align2::LEFT_CENTER,
         &text,
-        (theme::plain(11.0 * zoom), status::color(mark)),
+        (theme::plain(11.0 * zoom), status::text_color(theme::colors(painter.ctx()), mark)),
     );
 }
 
 fn paint_task(workspace: &Workspace, painter: &Painter, task: &Task, rect: Rect, zoom: f32) {
     let texts = workspace.texts;
     // Finished tasks are most of the board, so they step back and the rest stands out.
-    let color = if task.status.is_finished() { theme::EDGE } else { status::color(task.status) };
+    let color = if task.status.is_finished() {
+        theme::colors(painter.ctx()).edge
+    } else {
+        status::color(theme::colors(painter.ctx()), task.status)
+    };
     paint_box(painter, task, rect, color);
     let inside = rect.shrink(PADDING * zoom);
     let radius = status::RADIUS * zoom;
@@ -109,19 +114,19 @@ fn paint_task(workspace: &Workspace, painter: &Painter, task: &Task, rect: Rect,
     let center = top.left_center() + Vec2::new(radius, 0.0);
     status::paint(painter, center, radius, task.status);
     let name = top.with_min_x(center.x + radius + 6.0 * zoom);
-    let ink = (name_font(task, 12.0 * zoom), theme::INK);
+    let ink = (name_font(task, 12.0 * zoom), theme::colors(painter.ctx()).ink);
     line(painter, name, Align2::LEFT_CENTER, &texts.task(&task.id), ink);
     let bottom = Rect::from_min_max(pos2(name.left(), inside.bottom() - 16.0 * zoom), inside.max);
     let text = format!("{}. {}", texts.role(&task.role), texts.status(task.status));
-    let soft = (theme::plain(11.0 * zoom), theme::SOFT_INK);
+    let soft = (theme::plain(11.0 * zoom), theme::colors(painter.ctx()).soft_ink);
     line(painter, bottom, Align2::LEFT_CENTER, &text, soft);
 }
 
 fn paint_box(painter: &Painter, task: &Task, rect: Rect, color: Color32) {
-    painter.rect_filled(rect, 2.0, Color32::WHITE);
+    painter.rect_filled(rect, theme::CORNER, theme::colors(painter.ctx()).surface);
     if task.status != Status::Todo {
         let line = Stroke::new(1.0, color);
-        painter.rect_stroke(rect, CornerRadius::same(2), line, StrokeKind::Inside);
+        painter.rect_stroke(rect, CornerRadius::same(theme::CORNER), line, StrokeKind::Inside);
         return;
     }
     for side in hand_drawn_box(rect, seed_of(&task.id)) {
@@ -130,12 +135,13 @@ fn paint_box(painter: &Painter, task: &Task, rect: Rect, color: Color32) {
 }
 
 /// Fills the rectangle with the middle of the picture, without stretching it.
-fn paint_picture(painter: &Painter, picture: &TextureHandle, rect: Rect) {
-    let size = picture.resolution_vec2();
+fn paint_picture(painter: &Painter, texture: &TextureHandle, rect: Rect) {
+    let size = texture.resolution_vec2();
     let scale = (rect.width() / size.x).max(rect.height() / size.y);
     let shown = rect.size() / (size * scale);
     let part = Rect::from_center_size(pos2(0.5, 0.5), shown);
-    painter.image(picture.id(), rect, part, Color32::WHITE);
+    let picture = RectShape::filled(rect, theme::CORNER - 1, Color32::WHITE);
+    painter.add(picture.with_texture(texture.id(), part));
 }
 
 fn name_font(task: &Task, size: f32) -> FontId {

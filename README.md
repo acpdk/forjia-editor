@@ -7,7 +7,10 @@ A desktop program for Windows, Linux and macOS that shows a game while agents ma
 The game is a board, as in a drawing program. What is not built yet looks drawn by hand, and what is
 proven has clean edges and its real picture.
 
-![The board of the example game](docs/board.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/board-dark.png">
+  <img src="docs/board.png" alt="The board of the example game">
+</picture>
 
 ## Where it is
 
@@ -17,9 +20,11 @@ It is an early base, not a release. Today it:
 - shows the nine stages of the game, as the `forjia` command proves them;
 - shows what the bot did in each level, with its last picture;
 - lets a person move cards and draw on the board, and keeps both in `.forjia/board.json`;
-- speaks English and Spanish.
+- starts an agent that is installed (Claude Agent, Codex, Copilot, Gemini CLI, goose or OpenCode),
+  asks it for something, shows what it does and waits for the person when it asks;
+- has a light and a dark theme, and speaks English and Spanish.
 
-It does not talk to agents, run the game or change anything of the game yet: see
+It does not run the game yet, and most agents have not been tried in depth: see
 [the roadmap](docs/roadmap.md) and [the known debt](docs/debt.md).
 
 ## Run it
@@ -53,6 +58,7 @@ sh scripts/ci.sh crates # vulnerabilities, licences and unused crates; needs car
 |---|---|
 | `crates/forjia-project` | Reads what ForjIA writes in the folder of a game |
 | `crates/forjia-board` | The board without a window: places, strokes and their file |
+| `crates/forjia-agent` | Talks with an agent over the Agent Client Protocol |
 | `crates/forjia-editor` | The window |
 | `examples/moss-and-key` | A small game in the middle of its production, for tests |
 | `docs/` | [Architecture](docs/architecture.md), [foundations](docs/FOUNDATIONS.md), [guarantees](docs/guarantees.md), [debt](docs/debt.md), [roadmap](docs/roadmap.md), [dependencies](docs/dependencies.md) |

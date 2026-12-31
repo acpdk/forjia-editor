@@ -2,10 +2,12 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent;
 mod canvas;
 mod card;
 mod editor;
 mod outline;
+mod question;
 mod status;
 mod strips;
 mod team;

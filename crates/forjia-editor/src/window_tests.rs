@@ -3,17 +3,23 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use eframe::egui::{Key, Modifiers, Pos2, Vec2};
+use eframe::egui::{self, Key, Modifiers, Pos2, Role, Theme, Vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
+use forjia_agent::{Event, Session};
 use forjia_project::{Flow, FlowError, Reader};
 use tempfile::TempDir;
 
+use crate::agent::Chat;
 use crate::editor::{Editor, show_workspace};
 use crate::texts::Language;
 use crate::theme;
 use crate::watch::News;
 use crate::workspace::{Page, Tool, Workspace};
+
+mod agent;
+
+use agent::{hear, question, window_with_agent};
 
 const SIZE: Vec2 = Vec2::new(1440.0, 900.0);
 
@@ -29,8 +35,11 @@ fn window() -> (TempDir, Harness<'static, Workspace>) {
 fn window_in(language: Language) -> (TempDir, Harness<'static, Workspace>) {
     let folder = tempfile::tempdir().unwrap();
     let workspace = Workspace::new(folder.path(), language.texts());
-    let mut window =
-        Harness::builder().with_size(SIZE).with_context_setup(theme::apply).build_ui_state(
+    let mut window = Harness::builder()
+        .with_size(SIZE)
+        .with_step_dt(0.1)
+        .with_context_setup(theme::apply)
+        .build_ui_state(
             |ui, workspace| {
                 show_workspace(workspace, ui);
             },
@@ -40,6 +49,7 @@ fn window_in(language: Language) -> (TempDir, Harness<'static, Workspace>) {
     let flow: Flow = serde_json::from_str(include_str!("window_tests/stages.json")).unwrap();
     let context = window.ctx.clone();
     window.state_mut().receive(News::Game(Box::new(game)), &context);
+    window.state_mut().receive(News::Agents(Vec::new()), &context);
     window.state_mut().receive(News::Stages(Ok(flow)), &context);
     window.run();
     (folder, window)
@@ -164,12 +174,21 @@ fn a_folder_that_is_no_game_says_why() {
 /// Needs a graphics driver, which on a computer without one can be lavapipe.
 #[test]
 #[ignore = "needs a graphics driver"]
-fn draws_the_board_of_the_example() {
-    let (_folder, mut window) = window_in(Language::En);
-    let picture = window.render().unwrap();
-    let ink = picture.pixels().filter(|pixel| pixel.0[..3] == [0x1f, 0x23, 0x30]).count();
-    assert!(ink > 1_000, "{ink} pixels of ink");
+fn draws_the_board_of_the_example_in_both_themes() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/pictures");
     fs::create_dir_all(&folder).unwrap();
-    picture.save(folder.join("board.png")).unwrap();
+    for (theme, name) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let (_folder, mut window, says, _asked) = window_with_agent(Language::En);
+        window.ctx.set_theme(theme);
+        window.state_mut().chat.as_mut().unwrap().talk.ask("Make level 4 shorter.");
+        says.send(Event::Words("I will move the exit closer.".into())).unwrap();
+        says.send(question(1, "docs/levels/level-04.json\n- \"width\": 48\n+ \"width\": 32"))
+            .unwrap();
+        hear(&mut window);
+        let picture = window.render().unwrap();
+        let [r, g, b, _] = theme::colors(&window.ctx).board.to_array();
+        let board = picture.pixels().filter(|pixel| pixel.0[..3] == [r, g, b]).count();
+        assert!(board > 100_000, "{board} pixels of an empty board");
+        picture.save(folder.join(format!("{name}.png"))).unwrap();
+    }
 }

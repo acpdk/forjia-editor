@@ -11,7 +11,7 @@ use crate::status;
 use crate::theme;
 use crate::workspace::Workspace;
 
-const ROW_HEIGHT: f32 = 22.0;
+const ROW_HEIGHT: f32 = 24.0;
 const MARGIN: f32 = 12.0;
 
 /// Draws the list. Clicking a row chooses its task and brings its card into view.
@@ -32,7 +32,7 @@ pub fn show(workspace: &mut Workspace, ui: &mut Ui) {
                     clicked = Some(task.id.clone());
                 }
             }
-            ui.add_space(8.0);
+            ui.add_space(12.0);
         }
     });
     if let Some(id) = clicked {
@@ -58,11 +58,11 @@ fn title(workspace: &Workspace, ui: &mut Ui, name: &str, tasks: &[&Task]) {
     ui.horizontal(|ui| {
         ui.set_height(ROW_HEIGHT);
         ui.add_space(MARGIN);
-        ui.label(RichText::new(name).font(theme::strong(theme::TEXT)));
+        ui.label(RichText::new(name).size(theme::SMALL_TEXT).weak());
         ui.with_layout(eframe::egui::Layout::right_to_left(eframe::egui::Align::Center), |ui| {
             ui.add_space(MARGIN);
             let count = RichText::new(workspace.texts.part(finished, tasks.len()));
-            ui.label(count.size(theme::SMALL_TEXT).color(theme::SOFT_INK));
+            ui.label(count.size(theme::SMALL_TEXT).color(theme::colors(ui.ctx()).soft_ink));
         });
     });
 }
@@ -77,13 +77,13 @@ fn row(workspace: &Workspace, ui: &mut Ui, task: &Task) -> bool {
         WidgetInfo::selected(Role::Button, true, is_chosen, format!("{name}, {state}"))
     });
     let fill = if is_chosen {
-        theme::CHOSEN
+        theme::colors(ui.ctx()).chosen
     } else if response.hovered() || response.has_focus() {
-        theme::PANEL
+        theme::colors(ui.ctx()).hover
     } else {
         Color32::TRANSPARENT
     };
-    ui.painter().rect_filled(rect, 0.0, fill);
+    ui.painter().rect_filled(rect.shrink2(Vec2::new(6.0, 0.0)), 5.0, fill);
     let mark = rect.left_center() + Vec2::new(MARGIN + 8.0, 0.0);
     status::paint(ui.painter(), mark, status::RADIUS, task.status);
     let text = Rect::from_min_max(mark + Vec2::new(12.0, -ROW_HEIGHT / 2.0), rect.right_bottom());
@@ -92,7 +92,7 @@ fn row(workspace: &Workspace, ui: &mut Ui, task: &Task) -> bool {
         text,
         Align2::LEFT_CENTER,
         &name,
-        (theme::plain(theme::TEXT), theme::INK),
+        (theme::plain(theme::TEXT), theme::colors(ui.ctx()).ink),
     );
     response.clicked()
 }

@@ -4,12 +4,14 @@
 
 use std::fmt;
 use std::io::{self, Read as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
+
+use crate::program::{find_program, program_folders};
 
 /// Longest wait for the answer. A small game takes about half a second.
 const TIME_LIMIT: Duration = Duration::from_secs(120);
@@ -96,10 +98,20 @@ impl Flow {
 ///
 /// The program is missing, does not answer in two minutes, or answers something else.
 pub fn read_flow(forjia: &Path, root: &Path) -> Result<Flow, FlowError> {
-    let mut command = Command::new(forjia);
+    let mut command = Command::new(whole_path(forjia)?);
     command.args(["flow", "status", "--all", "--root"]).arg(root);
     let answer = answer_of(command, TIME_LIMIT)?;
     Flow::from_answer(&answer)
+}
+
+/// Where the program is. Only the name is looked for; the person chose any other path.
+fn whole_path(forjia: &Path) -> Result<PathBuf, FlowError> {
+    match forjia.to_str() {
+        Some(name) if forjia.components().count() == 1 && !forjia.is_absolute() => {
+            find_program(&program_folders(), name).ok_or(FlowError::NotInstalled)
+        }
+        _ => Ok(forjia.to_owned()),
+    }
 }
 
 fn answer_of(mut command: Command, limit: Duration) -> Result<String, FlowError> {
