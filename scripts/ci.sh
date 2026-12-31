@@ -18,7 +18,13 @@ full)
     cargo test --workspace --release --locked -- --include-ignored
     # A mistake put on purpose in a line that changed has to make a test fail.
     changes=target/changes.diff
-    git diff --text --no-renames "${SINCE:-origin/main}" > "$changes"
+    new=$(git ls-files --others --exclude-standard '*.rs')
+    if [ -n "$new" ]; then
+        echo "git does not know these files yet, so add them first: $new" >&2
+        exit 1
+    fi
+    since=${SINCE:-$(git merge-base origin/main HEAD)}
+    git diff --text --no-renames "$since" > "$changes"
     if grep -aqE '^\+\+\+ b/.*\.rs' "$changes"; then
         cargo mutants --in-diff "$changes" -- --locked
     fi

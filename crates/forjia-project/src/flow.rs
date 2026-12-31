@@ -17,6 +17,9 @@ use crate::program::{find_program, program_folders};
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 const POLL: Duration = Duration::from_millis(20);
 const MAX_ANSWER_BYTES: u64 = 4 * 1024 * 1024;
+/// Without it, each question would open a black window over the editor.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Whether a stage has been proven.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -98,24 +101,25 @@ impl Flow {
 ///
 /// The program is missing, does not answer in two minutes, or answers something else.
 pub fn read_flow(forjia: &Path, root: &Path) -> Result<Flow, FlowError> {
-    let mut command = Command::new(whole_path(forjia)?);
+    let mut command = Command::new(whole_path(forjia, &program_folders())?);
     command.args(["flow", "status", "--all", "--root"]).arg(root);
     let answer = answer_of(command, TIME_LIMIT)?;
     Flow::from_answer(&answer)
 }
 
 /// Where the program is. Only the name is looked for; the person chose any other path.
-fn whole_path(forjia: &Path) -> Result<PathBuf, FlowError> {
+fn whole_path(forjia: &Path, folders: &[PathBuf]) -> Result<PathBuf, FlowError> {
     match forjia.to_str() {
-        Some(name) if forjia.components().count() == 1 && !forjia.is_absolute() => {
-            find_program(&program_folders(), name).ok_or(FlowError::NotInstalled)
+        Some(name) if forjia.components().count() == 1 => {
+            find_program(folders, name).ok_or(FlowError::NotInstalled)
         }
         _ => Ok(forjia.to_owned()),
     }
 }
 
 fn answer_of(mut command: Command, limit: Duration) -> Result<String, FlowError> {
-    hide_console(&mut command);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
     let child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
     let mut child = child.map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => FlowError::NotInstalled,
@@ -161,17 +165,6 @@ fn stop(child: &mut Child) {
     drop(child.wait());
 }
 
-#[cfg(windows)]
-fn hide_console(command: &mut Command) {
-    use std::os::windows::process::CommandExt as _;
-    /// Without it, each question would open a black window over the editor.
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NO_WINDOW);
-}
-
-#[cfg(not(windows))]
-fn hide_console(_command: &mut Command) {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,23 +192,47 @@ mod tests {
     fn a_missing_forjia_is_told_apart_from_one_that_fails() {
         let missing = read_flow(Path::new("no-such-program-as-this"), Path::new("."));
         assert_eq!(missing, Err(FlowError::NotInstalled));
+        let gone = tempfile::tempdir().unwrap().path().join("forjia");
+        assert_eq!(read_flow(&gone, Path::new(".")), Err(FlowError::NotInstalled));
+        assert!(FlowError::NotInstalled.to_string().contains("not installed"));
+        assert!(FlowError::TooSlow.to_string().contains("120 s"));
+        assert!(FlowError::Failed("No game here.".into()).to_string().contains("No game here."));
+    }
+
+    #[test]
+    fn only_a_name_is_looked_for() {
+        let folder = tempfile::tempdir().unwrap();
+        for path in [folder.path().join("forjia"), "here/forjia".into()] {
+            assert_eq!(whole_path(&path, &[]), Ok(path));
+        }
+        assert_eq!(whole_path(Path::new("forjia"), &[]), Err(FlowError::NotInstalled));
+        #[cfg(unix)]
+        assert_eq!(whole_path(Path::new("sh"), &["/bin".into()]), Ok("/bin/sh".into()));
     }
 
     #[cfg(unix)]
     #[test]
     fn a_program_that_never_answers_is_stopped() {
         let mut command = Command::new("sleep");
-        command.arg("60");
+        command.arg("5");
         let start = Instant::now();
         assert_eq!(answer_of(command, Duration::from_millis(100)), Err(FlowError::TooSlow));
-        assert!(start.elapsed() < Duration::from_secs(10));
+        assert!(start.elapsed() < Duration::from_secs(4));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_is_stopped_does_not_stay_behind() {
+        let mut child = Command::new("sleep").arg("5").spawn().unwrap();
+        stop(&mut child);
+        assert!(child.try_wait().unwrap().is_some());
     }
 
     #[cfg(unix)]
     #[test]
     fn an_answer_larger_than_a_pipe_arrives_whole() {
         let mut command = Command::new("head");
-        command.args(["-c", "300000", "/dev/zero"]);
-        assert_eq!(answer_of(command, TIME_LIMIT).unwrap().len(), 300_000);
+        command.args(["-c", "3000000", "/dev/zero"]);
+        assert_eq!(answer_of(command, TIME_LIMIT).unwrap().len(), 3_000_000);
     }
 }

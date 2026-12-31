@@ -17,7 +17,7 @@
 - **Do not show what does not work.** A button exists only when it does what it says.
 - **Formats only grow**: a new field is optional; changing or removing one needs a new `format`.
 - **A pull request** has one goal, fills in the template, and at least one of its commits carries the
-  `Signed-off-by` line of the maintainer ([CONTRIBUTING.md](CONTRIBUTING.md)); `ci-fast` checks it.
+  `Signed-off-by` line of a person ([CONTRIBUTING.md](CONTRIBUTING.md)); `ci-fast` checks it.
 - **At most two open pull requests for each agent**, of about 400 changed lines or fewer without tests
   and data: finish one before opening another.
 - New debt goes in its own file in `docs/debt/`; a new promise goes in `docs/guarantees.md` with its

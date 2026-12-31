@@ -26,8 +26,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The commit before, to know which lines change.
-          fetch-depth: 2
+          # The commit before, to know which lines change; by hand, all of them since main.
+          fetch-depth: ${{ github.event_name != 'workflow_dispatch' && 2 || 0 }}
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-mutants,cargo-nextest
@@ -45,11 +45,12 @@ jobs:
         if: github.event_name != 'schedule'
         run: sh scripts/ci.sh full
         env:
-          SINCE: HEAD^1
+          SINCE: ${{ github.event_name != 'workflow_dispatch' && 'HEAD^1' || '' }}
       - name: Same as `sh scripts/ci.sh mutants`
         if: github.event_name == 'schedule'
         run: sh scripts/ci.sh mutants
-      - if: failure()
+      # Out of time counts as cancelled.
+      - if: failure() || cancelled()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: mutants

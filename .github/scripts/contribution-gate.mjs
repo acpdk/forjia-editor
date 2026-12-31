@@ -33,15 +33,16 @@ const MAINTAINER_PERMISSIONS = new Set(["admin", "maintain", "write"]);
 export const MAINTAINER_ONLY = [
   /^\.github\//i,
   /^scripts\//i,
-  /(^|\/)\.cargo\//i,
+  /(^|\/)\.(cargo|config)\//i,
   /(^|\/)Cargo\.(toml|lock)$/i,
   /^(?!.*\/src\/).*(^|\/)build\.rs$/i,
   /(^|\/)\.?(deny|clippy|rustfmt)\.toml$/i,
   /(^|\/)rust-toolchain(\.toml)?$/i,
   /(^|\/)\.gitattributes$/i,
   /^docs\/(FOUNDATIONS\.md$|guarantees(\.md$|\/))/i,
-  /(^|\/)(AGENTS|CLAUDE)(\.local)?\.md$/i,
-  /(^|\/)\.claude\//i,
+  /(^|\/)(AGENTS|CLAUDE|GEMINI)(\.local)?\.md$/i,
+  /(^|\/)\.(agents|claude|codex|cursor|gemini|goose|goosehints|opencode)(\/|$)/i,
+  /(^|\/)opencode\.jsonc?$/i,
   /(^|\/)\.mcp\.json$/i,
   /^CONTRIBUTING\.md$/i,
 ];
@@ -99,7 +100,7 @@ export function problems(pr, files, commits = []) {
   const kept = paths.filter(isMaintainerOnly);
   if (kept.length > 0) {
     found.push(
-      `It changes files that decide how the code is checked, built which crates it trusts or what agents are told (${[...new Set(kept)].map((path) => `\`${path}\``).join(", ")}). ` +
+      `It changes files that decide how the code is checked, built, which crates it trusts or what agents are told (${[...new Set(kept)].map((path) => `\`${path}\``).join(", ")}). ` +
         "Open an issue instead, above all to propose a new crate.",
     );
   }

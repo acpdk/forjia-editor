@@ -139,6 +139,7 @@ mod tests {
         assert_eq!(open_error(&folder), OpenError::NotAGame);
         write(&folder, GAME_FILE, "game: {name: moss}\nengine: {name: godot}\n");
         assert_eq!(open_error(&folder), OpenError::OtherEngine("godot".into()));
+        assert!(open_error(&folder).to_string().contains("`godot`"));
         write(&folder, GAME_FILE, "game: [");
         assert!(matches!(open_error(&folder), OpenError::Unreadable(_)));
     }
@@ -149,6 +150,17 @@ mod tests {
         let snapshot = Reader::open(folder.path()).unwrap().read();
         assert_eq!((snapshot.game.name.as_str(), snapshot.plan.tasks.len()), ("moss", 0));
         assert_eq!(snapshot.problems, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_game_that_breaks_after_it_is_opened_is_still_shown() {
+        let folder = game();
+        let mut reader = Reader::open(folder.path()).unwrap();
+        write(&folder, GAME_FILE, "game: [");
+        fs::create_dir_all(folder.path().join(PLAN_FILE)).unwrap();
+        let snapshot = reader.read();
+        assert_eq!(snapshot.game.name, "moss");
+        assert_eq!(snapshot.problems.len(), 2, "{:?}", snapshot.problems);
     }
 
     #[test]
@@ -169,6 +181,7 @@ mod tests {
 
     #[test]
     fn a_file_over_the_limit_is_refused_without_reading_it_whole() {
+        assert_eq!(crate::MAX_FILE_BYTES, 16_777_216);
         let folder = game();
         let file = fs::File::create(folder.path().join("big.json")).unwrap();
         file.set_len(crate::MAX_FILE_BYTES + 1).unwrap();
@@ -208,6 +221,12 @@ mod tests {
             assert!(run.capture.as_ref().unwrap().0.ends_with("a.png"));
             assert_eq!(snapshot.runs.len(), 1);
         }
+        // A play is read again only when its time says that it is another.
+        result("new", true);
+        set_time("new/result.json", 200);
+        assert!(!reader.read().runs["level-01"].passed);
+        set_time("new/result.json", 201);
+        assert!(reader.read().runs["level-01"].passed);
         fs::remove_dir_all(folder.path().join(RUNS_FOLDER).join("new")).unwrap();
         assert!(reader.read().runs["level-01"].passed);
     }

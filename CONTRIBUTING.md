@@ -79,11 +79,12 @@ comment that says why, when:
 - it changes more than 500 lines or 50 files, or has more than 250 commits;
 - a commit is not signed off by its author;
 - it changes what decides how the code is checked, built or which crates it trusts: `.github/`,
-  `scripts/`, any `.cargo/` directory, `Cargo.toml`, `Cargo.lock` or build script, the
+  `scripts/`, any `.cargo/` or `.config/` directory, `Cargo.toml`, `Cargo.lock` or build script, the
   `rust-toolchain`, `deny`, `clippy` or `rustfmt` settings, `.gitattributes`,
   `docs/FOUNDATIONS.md`, `docs/guarantees.md` or `docs/guarantees/`;
-- it changes what agents that work here are told or run: `AGENTS.md`, `CLAUDE.md`, `.claude/`,
-  `.mcp.json` or this guide.
+- it changes what agents that work here are told or run: `AGENTS.md`, `CLAUDE.md`,
+  `GEMINI.md`, the folder or settings of any agent, such as `.claude/`, `.mcp.json` or
+  `opencode.json`, or this guide.
 
 For the last two, open an issue instead and the project makes that part of the change.
 

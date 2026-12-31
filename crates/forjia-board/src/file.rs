@@ -330,19 +330,28 @@ mod tests {
             assert!(board.edit(move_to("a", 1.0)).is_err(), "{text}");
             assert_eq!(fs::read_to_string(&board.path).unwrap(), text);
         }
+        let (_folder, board) = game();
+        fs::create_dir_all(&board.path).unwrap();
+        assert!(matches!(board.read(), Err(BoardError::File(_))));
+        assert!(BoardError::Newer(2).to_string().contains("format 2"));
+        assert!(BoardError::TooMuch("too far").to_string().contains("too far"));
         assert!(matches!(BoardFile::parse(r#"{"format": 2}"#), Err(BoardError::Newer(2))));
     }
 
     #[test]
     fn a_board_never_grows_into_a_file_that_cannot_be_read() {
         let (_folder, board) = game();
-        let long = Stroke { points: vec![[-123_456.79, 123_456.79]; MAX_POINTS] };
-        let bytes = serde_json::to_vec(&long).unwrap().len() as u64;
-        let strokes = vec![long.clone(); usize::try_from(MAX_FILE_BYTES / bytes).unwrap() - 1];
-        let file = BoardFile { strokes, ..BoardFile::default() };
-        write(&board, &serde_json::to_string(&file).unwrap());
-        while board.edit(Edit::Draw(long.clone())).is_ok() {}
-        assert!(board.read().unwrap().strokes().len() >= file.strokes.len());
+        let with_notes = |length: usize| {
+            write(&board, &format!(r#"{{"format": 1, "notes": "{}"}}"#, "x".repeat(length)));
+            board.edit(move_to("a", 1.0))
+        };
+        with_notes(0).unwrap();
+        let rest = fs::metadata(&board.path).unwrap().len();
+        let room = usize::try_from(MAX_FILE_BYTES - rest).unwrap();
+        assert!(matches!(with_notes(room + 1), Err(BoardError::TooMuch(_))));
+        with_notes(room).unwrap();
+        assert_eq!(fs::metadata(&board.path).unwrap().len(), MAX_FILE_BYTES);
+        assert!(board.read().is_ok());
     }
 
     #[test]
@@ -356,6 +365,7 @@ mod tests {
         }
         file.strokes = vec![stroke(1); MAX_STROKES];
         assert!(file.apply(Edit::Draw(stroke(1))).is_err());
+        assert!(BoardFile::parse(&serde_json::to_string(&file).unwrap()).is_ok());
         file.strokes.push(stroke(1));
         let text = serde_json::to_string(&file).unwrap();
         assert!(BoardFile::parse(&text).is_err());

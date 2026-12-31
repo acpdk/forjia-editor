@@ -37,7 +37,7 @@ agents are closed. There has been no external security audit.
 | `cargo mutants` on all that is below the window | `ci-full`, every night | The same, for the code that was already there |
 | `.github/scripts/contribution-gate.mjs` | `contribution-gate`, every 15 minutes | Closes a pull request from outside that misses the minimum of [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | `.github/scripts/settings.mjs` | `settings`, every day | The settings of the repository on GitHub are those that its files rely on |
-| OpenSSF Scorecard | `scorecard`, every week | The practices against attacks through dependencies and CI |
+| OpenSSF Scorecard | `scorecard`, on `main` and every week | The practices against attacks through dependencies and CI |
 | `cargo deny`, `cargo machete`, `scripts/check_crates.py` | `ci-fast` | Vulnerabilities, licences, unused, too new and outdated crates |
 | `rustfmt`, `clippy` and `rustdoc`, with warnings as errors | `ci-fast` | Format, unchecked arithmetic and indexing, ignored errors, documentation |
 | Tests, some of them with a pretend person who uses the window, and one that draws it | `ci-fast` | Behaviour on Linux |
