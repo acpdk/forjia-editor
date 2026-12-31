@@ -23,8 +23,9 @@ The promises are in [guarantees.md](guarantees.md); what is incomplete, in [debt
 | Dependencies | A malicious or withdrawn release | Exact versions in `Cargo.lock`, none younger than 7 days, each with its reason in [dependencies.md](dependencies.md) |
 
 Opening a game runs only `forjia`, never a program from the folder of the game. The editor opens no
-network connection and collects nothing; an agent has its own connections. There is no `unsafe` code in it. There has been no external
-security audit.
+network connection and collects nothing; an agent has its own connections. There is no `unsafe` code
+in it. A model that had not written the code audited how a person approves what an agent asks and how
+agents are closed. There has been no external security audit.
 
 ## What checks what
 
