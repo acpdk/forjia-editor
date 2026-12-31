@@ -1,35 +1,97 @@
 # Contributing
 
-ForjIA Editor is a personal project built with LLMs. The most useful contributions are reports of
-what fails on a real computer, above all Windows and macOS, and criticism of the design. Discuss a
-change in an issue before writing it: it must fit [the architecture](docs/architecture.md) and
-[the roadmap](docs/roadmap.md).
+ForjIA Editor is a personal project built with LLMs. Most of the code is written by models, so the
+most useful contributions are the ones that test how well that works:
+
+- **Bug reports**, above all crashes, lost work and an agent that does something that nobody allowed
+  (report security issues privately, see [SECURITY.md](SECURITY.md)).
+- **Tests on real computers**, above all Windows and macOS, and with real agents.
+- **Review and criticism** of existing code and design.
+- **Small, focused pull requests.** Discuss larger changes in an issue first, since they must fit
+  [the design](docs/architecture.md) and [the roadmap](docs/roadmap.md).
 
 ## Before opening a pull request
 
 ```sh
 sh scripts/ci.sh fast   # format, lint, documentation and tests
 sh scripts/ci.sh crates # vulnerabilities, licences and unused crates; needs cargo-deny and cargo-machete
+sh scripts/ci.sh full   # the tests in an optimized build, and whether they notice a mistake in the lines you change; needs cargo-mutants and cargo-nextest
 ```
+
+They need Linux; `sudo sh scripts/install-linux-packages.sh` installs the packages on Ubuntu or Debian.
 
 Follow the rules in [AGENTS.md](AGENTS.md) and [docs/FOUNDATIONS.md](docs/FOUNDATIONS.md):
 
-- One goal per pull request, kept small, with its tests and its own documentation updated.
-- Clear names, short functions and a simple structure. Comments only for documentation and for a
-  reason that is not evident.
-- No new limit, shortcut or temporary code without its row in [the known debt](docs/debt.md).
-- Propose a new crate in an issue first: what it does and why no crate already used does it.
-- No private details of any machine or person.
+- One goal per pull request, kept small, with its own documentation updated.
+- Code a person can follow: clear names, short functions, a simple structure and no needless
+  tricks. Comments only for documentation (`///`, `//!`) and a reason that is not evident.
+- No `unsafe`.
+- Tests for every change and its limits.
+- No new fixed limit, shortcut or temporary code without its own file in `docs/debt/`
+  ([Known debt](docs/debt.md)).
+- Propose a new external crate in an issue first: say what it does, why no crate already used does
+  it, and link its repository. The project checks that it is the real crate and not a look-alike
+  name, how long it has been published, who maintains it and its licence, and adds it itself.
+- No private details of any machine or person: local paths, host or device names, IP addresses,
+  user names, email addresses, tokens or keys.
 
-Titles follow [Conventional Commits](https://www.conventionalcommits.org). Pull requests are
-squash-merged.
+Windows and macOS only run after a merge. If a change can behave differently there, whoever has write
+access runs `ci-platforms` by hand on its branch before merging; a change from a fork is first
+reviewed and pushed to a branch here. If `main` fails after a merge, revert that change first and fix
+it later.
 
-## A person signs off
+Pull requests are squash-merged: the title becomes the commit's title, and every commit message,
+sign-offs included, its body. Titles follow [Conventional Commits](https://www.conventionalcommits.org).
 
-Using an LLM is expected; say in the description which parts it wrote. A person answers for the code:
-they have read it, understand it and may submit it under the project's licence. They state it with the
-[Developer Certificate of Origin](https://developercertificate.org/), a `Signed-off-by` line that
-`git commit -s` adds. The sign-off of a bot or a coding assistant does not count.
+## A person signs off every commit
+
+Using an LLM is expected here, not a problem. Say in the description which parts it wrote. But a
+person always answers for the code. When you send a change from outside the project, that is you: you
+have read all of it, you understand it, and you may submit it under the project's licence.
+
+The project's own changes are mostly written by LLMs under the direction of the maintainer, who
+answers for them, and an agent that took no part in writing the code audits each one before it is
+merged.
+
+Whoever answers for a change signs it off under the
+[Developer Certificate of Origin](https://developercertificate.org/). From outside the project, every
+commit ends with a `Signed-off-by` line with your real name and the same address as the commit's
+author.
+
+```sh
+git commit -s                     # adds: Signed-off-by: Your Name <you@example.org>
+git rebase --signoff origin/main  # signs off commits you already made
+```
+
+A sign-off from the address of a bot or a coding assistant does not count. In a pull request from
+outside the project every commit needs it, merges included, so bring your branch up to date with
+`git rebase --signoff` rather than GitHub's "Update branch" button. In the project's own pull
+requests, `ci-fast` checks that at least one commit carries a person's sign-off; the project signs
+them off as its maintainer.
+
+## How contributions are triaged
+
+The project is run by one person, so contributions are filtered before anyone reads them in full.
+A pull request from outside the project is closed automatically, usually within 15 minutes and with a
+comment that says why, when:
+
+- its "What and why" section is missing or shorter than 40 characters;
+- it changes more than 500 lines or 50 files, or has more than 250 commits;
+- a commit is not signed off by its author;
+- it changes what decides how the code is checked, built or which crates it trusts: `.github/`,
+  `scripts/`, any `.cargo/` or `.config/` directory, `Cargo.toml`, `Cargo.lock` or build script, the
+  `rust-toolchain`, `deny`, `clippy` or `rustfmt` settings, `.gitattributes`,
+  `docs/FOUNDATIONS.md`, `docs/guarantees.md` or `docs/guarantees/`;
+- it changes what agents that work here are told or run: `AGENTS.md`, `CLAUDE.md`,
+  `GEMINI.md`, the folder or settings of any agent, such as `.claude/`, `.mcp.json` or
+  `opencode.json`, or this guide.
+
+For the last two, open an issue instead and the project makes that part of the change.
+
+Drafts are checked once they are marked ready. Pull requests and issues that add nothing to the code
+or the design, such as cosmetic churn, untested changes or reports without a way to reproduce them,
+are closed with a short note. A pull request whose checks still fail a week after it was opened is
+closed.
 
 By contributing you agree that your work is released under the
 [Apache License, Version 2.0](LICENSE).

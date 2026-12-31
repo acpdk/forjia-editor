@@ -187,6 +187,18 @@ mod tests {
     }
 
     #[test]
+    fn levels_go_first_and_each_phase_starts_under_the_one_before() {
+        let tasks = [("level-01", "p"), ("a", "p"), ("b", "p"), ("c", "p"), ("d", "p"), ("e", "q")];
+        let layout = Layout::new(&game(&tasks, &[]), &BoardFile::default());
+        let titles: Vec<f32> = layout.headings.iter().map(|heading| heading.place.y).collect();
+        assert_eq!(titles, [0.0, 277.0, 465.0]);
+        let places: Vec<(f32, f32)> =
+            layout.cards.iter().map(|card| (card.rect.left(), card.rect.top())).collect();
+        let row = [(0.0, 303.0), (294.0, 303.0), (588.0, 303.0)];
+        assert_eq!(places, [&[(0.0, 54.0)], &row[..], &[(0.0, 377.0), (0.0, 491.0)]].concat());
+    }
+
+    #[test]
     fn levels_go_in_the_order_they_are_played() {
         let tasks = [("level-01", "p"), ("cave", "p"), ("forest", "p")];
         let layout = Layout::new(

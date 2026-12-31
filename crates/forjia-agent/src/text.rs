@@ -92,6 +92,11 @@ mod tests {
     }
 
     #[test]
+    fn a_long_name_says_that_there_is_more() {
+        assert_eq!((short("áéí", 3).as_str(), short("áéíó", 3).as_str()), ("áéí", "áéí…"));
+    }
+
+    #[test]
     fn a_text_over_the_limit_says_that_it_is_cut() {
         assert_eq!(clean(&"á".repeat(MAX_LETTERS)), "á".repeat(MAX_LETTERS));
         let mut long = clean(&"á".repeat(MAX_LETTERS + 1));

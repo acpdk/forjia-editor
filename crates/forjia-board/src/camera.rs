@@ -87,6 +87,9 @@ mod tests {
         camera.zoom_around(Pos2::new(100.0, 50.0), 1.7);
         let place = Pos2::new(-12.0, 340.0);
         assert!(is_near(camera.to_board(camera.to_screen(place)), place));
+        assert_eq!(camera.zoom(), 1.7);
+        camera.pan(Vec2::new(3.0, 4.0));
+        assert!(is_near(camera.to_board(Pos2::new(103.0, 54.0)), Pos2::new(70.0, 57.0)));
     }
 
     #[test]
@@ -105,10 +108,11 @@ mod tests {
     fn fits_the_width_and_never_enlarges() {
         let screen = Rect::from_min_size(Pos2::new(200.0, 40.0), Vec2::new(800.0, 600.0));
         let mut camera = Camera::default();
-        let wide = Rect::from_min_size(Pos2::ZERO, Vec2::new(4_000.0, 9_000.0));
+        let wide = Rect::from_min_size(Pos2::new(500.0, -300.0), Vec2::new(4_000.0, 9_000.0));
         camera.fit_width(wide, screen);
         let shown = camera.rect_to_screen(wide);
-        assert!(shown.left() >= screen.left() && shown.right() <= screen.right());
+        assert!(is_near(shown.left_top(), Pos2::new(224.0, 64.0)), "{shown:?}");
+        assert!((shown.right() - 976.0).abs() < 0.01, "{shown:?}");
         camera.fit_width(Rect::from_min_size(Pos2::ZERO, Vec2::splat(10.0)), screen);
         assert_eq!(camera.zoom(), 1.0);
         let before = camera;

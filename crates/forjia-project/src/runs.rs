@@ -46,19 +46,22 @@ pub(crate) struct Runs {
 impl Runs {
     /// The newest play of each level, by the id of the level.
     pub(crate) fn newest(&mut self, folder: &Path) -> BTreeMap<String, BotRun> {
-        let mut newest: BTreeMap<String, (SystemTime, PathBuf, ResultFile)> = BTreeMap::new();
+        let mut plays = Vec::new();
         let mut seen = BTreeMap::new();
         for run in fs::read_dir(folder).into_iter().flatten().flatten().take(MAX_RUNS) {
             let run = run.path();
             let Some((at, result)) = self.result(&run) else { continue };
             seen.insert(run.clone(), (at, result.clone()));
-            let Some(result) = result else { continue };
-            if newest.get(&result.level).is_none_or(|(known, ..)| *known < at) {
-                newest.insert(result.level.clone(), (at, run, result));
-            }
+            plays.extend(result.map(|result| (at, run, result)));
         }
         self.read = seen;
-        newest.into_iter().map(|(level, (_, run, result))| (level, bot_run(&run, result))).collect()
+        plays.sort_by(|one, other| (one.0, &one.1).cmp(&(other.0, &other.1)));
+        // The last play of each level takes the place of those before it.
+        let newest: BTreeMap<String, (PathBuf, ResultFile)> = plays
+            .into_iter()
+            .map(|(_, run, result)| (result.level.clone(), (run, result)))
+            .collect();
+        newest.into_iter().map(|(level, (run, result))| (level, bot_run(&run, result))).collect()
     }
 
     fn result(&self, run: &Path) -> Option<(SystemTime, Option<ResultFile>)> {

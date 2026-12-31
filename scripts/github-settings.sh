@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Apply the repository settings this project expects (docs/FOUNDATIONS.md, "Repository").
+# Apply the repository settings this project expects, which `.github/scripts/settings.mjs` checks every day.
 # Run once by a repository admin, with the GitHub CLI signed in:  sh scripts/github-settings.sh
 # Safe to run again: every call sets a value or replaces the ruleset of the same name.
 # Lists and nested values go as JSON on stdin: older gh releases (2.4, still packaged by Ubuntu
@@ -47,7 +47,7 @@ gh api -X PUT "repos/$REPO/actions/permissions/fork-pr-contributor-approval" --s
     -f approval_policy=all_external_contributors \
     || say "skipped approval for outside contributors: see the error above"
 
-say "ruleset for main: pull requests only, linear history, ci-fast required"
+say "ruleset for main: pull requests only, linear history, ci-fast and ci-full required"
 ruleset_json=$(cat <<'JSON'
 {
   "name": "main",
@@ -69,7 +69,8 @@ ruleset_json=$(cat <<'JSON'
     {"type": "required_status_checks", "parameters": {
       "strict_required_status_checks_policy": true,
       "required_status_checks": [
-        {"context": "ci-fast", "integration_id": 15368}]}}
+        {"context": "ci-fast", "integration_id": 15368},
+        {"context": "ci-full", "integration_id": 15368}]}}
   ]
 }
 JSON
@@ -83,7 +84,7 @@ fi
 
 say "labels"
 for label in "bug:d73a4a:Something does not work" "design:5319e7:Ideas and criticism of the design" \
-             "debt:fbca04:Recorded in docs/debt.md" \
+             "debt:fbca04:Recorded in docs/debt/" \
              "dependencies:0366d6:Pull requests that update a dependency file" \
              "github_actions:000000:Pull requests that update GitHub Actions code"; do
     name=${label%%:*}; rest=${label#*:}; color=${rest%%:*}; text=${rest#*:}

@@ -1,0 +1,61 @@
+name: ci-full
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Off the hour: GitHub delays or drops scheduled runs at busy times.
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-full-${{ github.ref }}-${{ github.event_name == 'schedule' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci-full:
+    name: ci-full
+    runs-on: ubuntu-24.04
+    # Every night takes much longer than a pull request.
+    timeout-minutes: ${{ github.event_name == 'schedule' && 180 || 60 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The commit before, to know which lines change; by hand, all of them since main.
+          fetch-depth: ${{ github.event_name != 'workflow_dispatch' && 2 || 0 }}
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-mutants,cargo-nextest
+      - name: A software graphics driver
+        run: sudo sh scripts/install-linux-packages.sh
+      # Pull requests read what main compiled and save nothing, so none can change what others run.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # rust-cache does not look at this file.
+          prefix-key: v0-rust-${{ hashFiles('Cargo.toml') }}
+          shared-key: full
+          save-if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+      # HEAD^1 is the main that a pull request merges into, or the commit before on main.
+      - name: Same as `sh scripts/ci.sh full`
+        if: github.event_name != 'schedule'
+        run: sh scripts/ci.sh full
+        env:
+          SINCE: ${{ github.event_name != 'workflow_dispatch' && 'HEAD^1' || '' }}
+      - name: Same as `sh scripts/ci.sh mutants`
+        if: github.event_name == 'schedule'
+        run: sh scripts/ci.sh mutants
+      # Out of time counts as cancelled.
+      - if: failure() || cancelled()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mutants
+          path: |
+            mutants.out/missed.txt
+            mutants.out/timeout.txt
+          if-no-files-found: ignore
+          retention-days: 7

@@ -188,6 +188,7 @@ mod tests {
         talk.receive(Event::Words("I ".into()));
         talk.receive(Event::Words("look".into()));
         talk.receive(Event::Step(step("1", Some("Read"), StepState::Running)));
+        talk.receive(Event::Step(step("2", Some("Edit"), StepState::Running)));
         talk.receive(Event::Words("Done".into()));
         talk.receive(Event::Step(step("1", None, StepState::Done)));
         talk.receive(Event::TurnEnded(TurnEnd::Done));
@@ -197,12 +198,19 @@ mod tests {
             state: StepState::Done,
             ..Step::default()
         };
+        let edit = Step {
+            id: "2".into(),
+            title: "Edit".into(),
+            state: StepState::Running,
+            ..Step::default()
+        };
         assert_eq!(
             talk.entries,
             [
                 Entry::Person("hello".into()),
                 Entry::Agent("I look".into()),
                 Entry::Step(read),
+                Entry::Step(edit),
                 Entry::Agent("Done".into()),
             ]
         );

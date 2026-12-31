@@ -1,6 +1,8 @@
 //! Where the programs that the editor starts are.
 
 use std::env;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 /// Folders where installers put programs and that a window started from the desktop may not know.
@@ -37,15 +39,13 @@ pub fn find_program(folders: &[PathBuf], name: &str) -> Option<PathBuf> {
         .find(|path| is_program(path))
 }
 
-#[cfg(unix)]
 fn is_program(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt as _;
-    path.metadata().is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
-}
-
-#[cfg(not(unix))]
-fn is_program(path: &Path) -> bool {
-    path.is_file()
+    let Ok(file) = path.metadata() else { return false };
+    #[cfg(unix)]
+    if file.permissions().mode() & 0o111 == 0 {
+        return false;
+    }
+    file.is_file()
 }
 
 #[cfg(test)]
@@ -67,14 +67,19 @@ mod tests {
             let program = place.join(format!("goose{ending}"));
             fs::write(&program, "").unwrap();
             #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-            }
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
         }
         let folders = [empty.clone(), first.clone(), second];
         assert_eq!(find_program(&folders, "goose"), Some(first.join(format!("goose{ending}"))));
         assert_eq!(find_program(&[empty], "goose"), None);
+    }
+
+    #[test]
+    fn programs_are_looked_for_in_the_path_and_where_installers_put_them() {
+        let folders = program_folders();
+        let path = env::var_os("PATH").unwrap();
+        assert!(env::split_paths(&path).all(|folder| folders.contains(&folder)));
+        assert!(folders.contains(&env::home_dir().unwrap().join(".local/bin")));
     }
 
     #[cfg(unix)]
@@ -83,6 +88,8 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join("goose"), "").unwrap();
         assert_eq!(find_program(&[folder.path().to_owned()], "goose"), None);
+        fs::create_dir(folder.path().join("codex")).unwrap();
+        assert_eq!(find_program(&[folder.path().to_owned()], "codex"), None);
         // `sh` is in this folder, told from the one where the test runs.
         let up = "../".repeat(env::current_dir().unwrap().components().count());
         assert!(Path::new(&up).join("bin/sh").exists());

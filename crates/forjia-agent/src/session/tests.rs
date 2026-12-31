@@ -117,6 +117,37 @@ fn has_ended(pid: &str) -> bool {
         .success()
 }
 
+#[test]
+fn an_agent_has_time_to_leave_and_no_more() {
+    let leaves = |closed: &Closed| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| closed.leave_if_late())).is_err()
+    };
+    let (session, _says, _asked) = Session::pretend();
+    let closed = session.closed.clone();
+    assert!(!leaves(&closed) && closed.0.get().is_none(), "nobody has closed it");
+    assert!(session.close().is_over(), "it had no program");
+    assert!(!leaves(&closed) && closed.0.get().is_some(), "it has its time");
+    let before = Instant::now().checked_sub(TIME_TO_LEAVE).unwrap();
+    assert!(leaves(&Closed(Arc::new(before.into()))));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_agent_that_leaves_is_over_and_waiting_lasts_until_then() {
+    let folder = tempfile::tempdir().unwrap();
+    let closing = scripted("sys.stdin.read()\ntime.sleep(0.5)", folder.path()).close();
+    assert!(!closing.is_over());
+    let start = Instant::now();
+    while !closing.is_over() {
+        assert!(start.elapsed() < LONG);
+        thread::sleep(Duration::from_millis(10));
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let start = Instant::now();
+    scripted("sys.stdin.read()\ntime.sleep(0.5)", folder.path()).close().wait();
+    assert!(start.elapsed() >= Duration::from_millis(500));
+}
+
 #[cfg(unix)]
 #[test]
 fn closing_ends_an_agent_that_does_not_listen_or_does_not_stop_talking() {
@@ -133,7 +164,9 @@ fn closing_ends_an_agent_that_does_not_listen_or_does_not_stop_talking() {
         session.ask(&"x".repeat(1_000_000));
         thread::sleep(Duration::from_millis(500));
         let start = std::time::Instant::now();
-        session.close().wait();
+        let closing = session.close();
+        assert!(!closing.is_over(), "it does not leave at once");
+        closing.wait();
         assert!(start.elapsed() < TIME_TO_LEAVE * 2, "{:?} {rest}", start.elapsed());
         while !has_ended(pid.trim()) {
             assert!(start.elapsed() < LONG, "it is still running");

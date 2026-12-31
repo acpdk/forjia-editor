@@ -226,6 +226,29 @@ mod tests {
     }
 
     #[test]
+    fn every_word_of_the_protocol_has_its_meaning() {
+        let answer = |kind: &str| {
+            let option = json!({"optionId": "1", "name": "Yes", "kind": kind});
+            answer_of(serde_json::from_value(option).unwrap()).map(|answer| answer.kind)
+        };
+        assert_eq!(answer("allow_once"), Some(AnswerKind::Allow));
+        assert_eq!(answer("allow_always"), Some(AnswerKind::AllowAlways));
+        assert_eq!(answer("reject_once"), Some(AnswerKind::Refuse));
+        assert_eq!(answer("reject_always"), Some(AnswerKind::RefuseAlways));
+
+        assert_eq!(turn_end_of(StopReason::EndTurn), TurnEnd::Done);
+        assert_eq!(turn_end_of(StopReason::Cancelled), TurnEnd::Stopped);
+        assert_eq!(turn_end_of(StopReason::Refusal), TurnEnd::Refused);
+        assert_eq!(turn_end_of(StopReason::MaxTokens), TurnEnd::Limit);
+        assert_eq!(turn_end_of(StopReason::MaxTurnRequests), TurnEnd::Limit);
+
+        assert_eq!(state_of(ToolCallStatus::Pending), StepState::Waiting);
+        assert_eq!(state_of(ToolCallStatus::InProgress), StepState::Running);
+        assert_eq!(state_of(ToolCallStatus::Completed), StepState::Done);
+        assert_eq!(state_of(ToolCallStatus::Failed), StepState::Failed);
+    }
+
+    #[test]
     fn a_command_is_shown_whole() {
         let step =
             event(json!({"sessionUpdate": "tool_call", "toolCallId": "1", "title": "Run\nit",

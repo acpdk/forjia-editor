@@ -1,0 +1,12 @@
+# cargo mutants, run by `sh scripts/ci.sh full` on the lines that changed and every night on all.
+# Only what is below the window: how something looks is checked by a person.
+examine_globs = ["crates/forjia-agent/src/**/*.rs", "crates/forjia-board/src/**/*.rs", "crates/forjia-project/src/**/*.rs"]
+exclude_globs = ["**/tests.rs"]
+test_tool = "nextest"
+minimum_test_timeout = 60
+exclude_re = [
+    # A session without an agent, only for the tests of the window.
+    "replace Session::pretend ",
+    # No test can tell a wait that ends at its limit from one that ends a moment later.
+    "^crates/forjia-project/src/flow\\.rs:\\d+:\\d+: replace < with <= in wait$",
+]

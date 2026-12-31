@@ -146,6 +146,8 @@ mod tests {
         );
         let ready: Vec<&str> = plan.ready().iter().map(|task| task.id.as_str()).collect();
         assert_eq!(ready, ["d"]);
+        assert_eq!(plan.task("c").unwrap().status, Status::Review);
+        assert_eq!(plan.task("gone"), None);
     }
 
     #[test]
