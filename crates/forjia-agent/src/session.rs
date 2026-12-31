@@ -1,11 +1,12 @@
 //! One agent at work, in a thread of its own.
 
 use std::collections::BTreeMap;
+use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
@@ -47,6 +48,29 @@ pub struct Session {
     pub events: Receiver<Event>,
     orders: UnboundedSender<Order>,
     thread: Option<JoinHandle<()>>,
+    closed: Closed,
+}
+
+/// When the person closed the agent, once they have.
+#[derive(Clone, Default)]
+struct Closed(Arc<OnceLock<Instant>>);
+
+impl Closed {
+    fn set(&self) {
+        self.0.get_or_init(Instant::now);
+    }
+
+    /// Leaves the thread of the conversation when the time of the agent is over, which drops the
+    /// agent and so kills it.
+    ///
+    /// While an agent writes faster than it is read, the library goes from line to line and lets
+    /// nothing else run, not even a timer. From what it calls for each line this is the only way
+    /// out.
+    fn leave_if_late(&self) {
+        if self.0.get().is_some_and(|closed| closed.elapsed() >= TIME_TO_LEAVE) {
+            resume_unwind(Box::new("the agent did not leave in time"));
+        }
+    }
 }
 
 impl Session {
@@ -54,18 +78,24 @@ impl Session {
     pub fn start(agent: Installed, root: &Path, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let config =
             AcpAgentConfig::new(agent.program).args(agent.arguments).envs(agent.environment);
-        Self::start_with(AcpAgent::new(config), root, wake)
+        let closed = Closed::default();
+        let on_line = closed.clone();
+        let agent = AcpAgent::new(config).with_debug(move |_, _| on_line.leave_if_late());
+        Self::start_with(agent, root, wake, closed)
     }
 
     fn start_with(
         agent: impl ConnectTo<Client> + 'static,
         root: &Path,
         wake: impl Fn() + Send + Sync + 'static,
+        closed: Closed,
     ) -> Self {
         let (send, events) = mpsc::sync_channel(MAX_EVENTS);
         let (orders, on_order) = unbounded();
         let root = root.to_owned();
+        let on_event = closed.clone();
         let outbox = Outbox(Arc::new(move |event| {
+            on_event.leave_if_late();
             // It fails only when the window has closed the conversation.
             drop(send.send(event));
             wake();
@@ -85,7 +115,7 @@ impl Session {
             };
             outbox.send(Event::Closed(result.err().map(|error| words_of(&error))));
         });
-        Self { events, orders, thread: Some(thread) }
+        Self { events, orders, thread: Some(thread), closed }
     }
 
     /// A session without an agent, for tests: what it says and what it is asked.
@@ -93,7 +123,7 @@ impl Session {
     pub fn pretend() -> (Self, mpsc::SyncSender<Event>, UnboundedReceiver<Order>) {
         let (send, events) = mpsc::sync_channel(MAX_EVENTS);
         let (orders, on_order) = unbounded();
-        (Self { events, orders, thread: None }, send, on_order)
+        (Self { events, orders, thread: None, closed: Closed::default() }, send, on_order)
     }
 
     /// Asks the agent for something. It has to be idle.
@@ -114,6 +144,7 @@ impl Session {
     /// Starts to end the agent. It is gone when what this returns is over, in a little more than
     /// three seconds at most.
     pub fn close(self) -> Closing {
+        self.closed.set();
         self.orders.close_channel();
         Closing(self.thread)
     }
@@ -138,7 +169,7 @@ impl Closing {
     /// Waits until the agent is gone.
     pub fn wait(self) {
         if let Some(thread) = self.0 {
-            // The thread fails only by a mistake in it, and nothing is left to do about it here.
+            // It fails when the agent was late, and nothing is left to do about it here.
             drop(thread.join());
         }
     }

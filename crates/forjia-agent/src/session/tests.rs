@@ -62,7 +62,8 @@ fn next(session: &Session) -> Event {
 }
 
 fn asked() -> (Session, Question) {
-    let session = Session::start_with(careful_agent(), &std::env::temp_dir(), || {});
+    let session =
+        Session::start_with(careful_agent(), &std::env::temp_dir(), || {}, Closed::default());
     assert_eq!(next(&session), Event::Ready);
     session.ask("make it shorter");
     let Event::Question(question) = next(&session) else { panic!("a question") };
@@ -123,7 +124,7 @@ fn closing_ends_an_agent_that_does_not_listen_or_does_not_stop_talking() {
         "signal.signal(signal.SIGTERM, signal.SIG_IGN)\ntime.sleep(60)",
         "hear()\nm = {'method': 'session/update', 'params': {'sessionId': 's', 'update': \
              {'sessionUpdate': 'agent_message_chunk', 'content': {'type': 'text', 'text': 'a'}}}}\n\
-             while True: send(m)",
+             lines = (json.dumps(dict(m, jsonrpc='2.0')) + '\\n').encode() * 500\nwhile True: os.write(1, lines)",
     ] {
         let folder = tempfile::tempdir().unwrap();
         let session = scripted(rest, folder.path());
@@ -133,7 +134,7 @@ fn closing_ends_an_agent_that_does_not_listen_or_does_not_stop_talking() {
         thread::sleep(Duration::from_millis(500));
         let start = std::time::Instant::now();
         session.close().wait();
-        assert!(start.elapsed() < TIME_TO_LEAVE * 2, "{:?}", start.elapsed());
+        assert!(start.elapsed() < TIME_TO_LEAVE * 2, "{:?} {rest}", start.elapsed());
         while !has_ended(pid.trim()) {
             assert!(start.elapsed() < LONG, "it is still running");
             thread::sleep(Duration::from_millis(10));
