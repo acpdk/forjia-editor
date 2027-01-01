@@ -25,10 +25,11 @@ It is an early base, not a release. Today it:
 - plays the game in its own window: pauses it, goes tick by tick, and saves what you played, which it
   repeats to check that it ends the same (the game needs a version of ForjIA Engine with
   `play --orders`);
+- lets a person click on something in the paused game, or choose a task of the board, and ask the agent
+  for a change about it (the game needs a version of ForjIA Engine that says what is clicked);
 - has a light and a dark theme, and speaks English and Spanish.
 
-You cannot point at something in the game yet, and most agents have not been tried in depth: see
-[the roadmap](docs/roadmap.md) and [the known debt](docs/debt.md).
+Most agents have not been tried in depth: see [the roadmap](docs/roadmap.md) and [the known debt](docs/debt.md).
 
 ## Run it
 

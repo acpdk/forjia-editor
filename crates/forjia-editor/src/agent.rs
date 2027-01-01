@@ -12,6 +12,7 @@ use forjia_agent::{
 };
 use forjia_project::Status;
 
+use crate::pointed::{self, Pointed};
 use crate::question::{self, DETAIL_HEIGHT, detail, settled, visible};
 use crate::strips::paint_mark;
 use crate::team::soft;
@@ -30,6 +31,8 @@ pub struct Chat {
     session: Session,
     /// What the person is writing.
     draft: String,
+    /// Whether what they write next goes to the request.
+    pub wants_to_write: bool,
     /// The question whose end the person has had in sight.
     read: Option<u64>,
 }
@@ -52,7 +55,14 @@ impl Chat {
 
     /// A conversation in a session that is already there.
     pub fn with(name: String, session: Session) -> Self {
-        Self { talk: Conversation::default(), name, session, draft: String::new(), read: None }
+        Self {
+            talk: Conversation::default(),
+            name,
+            session,
+            draft: String::new(),
+            wants_to_write: true,
+            read: None,
+        }
     }
 
     /// Takes what the agent has done. What does not fit in this frame waits for the next one.
@@ -73,11 +83,15 @@ impl Chat {
         self.talk.state == State::Idle && !self.draft.trim().is_empty()
     }
 
-    fn ask(&mut self) {
+    /// Sends what the person wrote, and what it is about, which they have seen over it.
+    fn ask(&mut self, pointed: &mut Option<Pointed>, texts: &Texts) {
         if self.can_ask() {
-            let text = std::mem::take(&mut self.draft);
-            self.session.ask(text.trim());
-            self.talk.ask(text.trim());
+            let mut text = std::mem::take(&mut self.draft).trim().to_owned();
+            if let Some(pointed) = pointed.take() {
+                text = format!("{text}\n\n{}", pointed.describe(texts));
+            }
+            self.session.ask(&text);
+            self.talk.ask(&text);
         }
     }
 }
@@ -86,6 +100,7 @@ impl Chat {
 pub fn show(workspace: &mut Workspace, ui: &mut Ui) {
     let texts = workspace.texts;
     let Some(chat) = &mut workspace.chat else {
+        pointed::show(&mut workspace.pointed, texts, ui);
         match &workspace.doubt {
             Some(doubt) => match ask_trust(doubt, texts, ui) {
                 Some(true) => workspace.start_agent(ui.ctx()),
@@ -108,7 +123,7 @@ pub fn show(workspace: &mut Workspace, ui: &mut Ui) {
     let mut act = heading(chat, texts, ui);
     let below = Frame::new().inner_margin(Margin { top: 8, ..Margin::ZERO });
     let asked = Panel::bottom("request").show_separator_line(false).frame(below);
-    act = act.or(asked.show(ui, |ui| request(chat, texts, ui)).inner);
+    act = act.or(asked.show(ui, |ui| request(chat, &mut workspace.pointed, texts, ui)).inner);
     if let Some(question) = chat.talk.questions.first() {
         let answer = Panel::bottom("question").show_separator_line(false).frame(below);
         let shown = answer.show(ui, |ui| question::show(question, &mut chat.read, texts, ui));
@@ -122,7 +137,7 @@ pub fn show(workspace: &mut Workspace, ui: &mut Ui) {
         });
     });
     match act {
-        Some(Act::Ask) => chat.ask(),
+        Some(Act::Ask) => chat.ask(&mut workspace.pointed, texts),
         Some(Act::Answer(question, answer)) => {
             chat.session.answer(question, &answer);
             // At once, so that a second click does not answer it twice.
@@ -210,7 +225,13 @@ fn heading(chat: &Chat, texts: &Texts, ui: &mut Ui) -> Option<Act> {
     close.inner
 }
 
-fn request(chat: &mut Chat, texts: &Texts, ui: &mut Ui) -> Option<Act> {
+fn request(
+    chat: &mut Chat,
+    pointed: &mut Option<Pointed>,
+    texts: &Texts,
+    ui: &mut Ui,
+) -> Option<Act> {
+    pointed::show(pointed, texts, ui);
     if matches!(chat.talk.state, State::Closed(_)) {
         return None;
     }
@@ -221,6 +242,9 @@ fn request(chat: &mut Chat, texts: &Texts, ui: &mut Ui) -> Option<Act> {
         .desired_width(f32::INFINITY)
         .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter));
     let field = ui.add(field);
+    if std::mem::take(&mut chat.wants_to_write) {
+        field.request_focus();
+    }
     let has_pressed = field.has_focus()
         && ui.input(|input| input.key_pressed(Key::Enter) && !input.modifiers.shift);
     let row = Layout::right_to_left(Align::Center);

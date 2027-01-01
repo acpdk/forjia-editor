@@ -10,6 +10,7 @@ use forjia_project::{Flow, FlowError, Snapshot, Task};
 
 use crate::agent::{Chat, Doubt};
 use crate::play::Game;
+use crate::pointed::Pointed;
 use crate::texts::Texts;
 use crate::watch::{News, Watch};
 
@@ -74,6 +75,8 @@ pub struct Workspace {
     pub doubt: Option<Doubt>,
     /// The game that the person plays, or the last one.
     pub play: Option<Game>,
+    /// What the next request to the agent is about.
+    pub pointed: Option<Pointed>,
     /// Programs that are ending.
     closing: Vec<Closing>,
     pub texts: &'static Texts,
@@ -113,6 +116,7 @@ impl Workspace {
             chat: None,
             doubt: None,
             play: None,
+            pointed: None,
             closing: Vec::new(),
             texts,
             game: Snapshot::default(),
@@ -143,8 +147,8 @@ impl Workspace {
         if let Some(chat) = &mut self.chat {
             chat.receive_all(context);
         }
-        if let Some(play) = &mut self.play {
-            play.receive_all();
+        if let Some(pointed) = self.play.as_mut().and_then(Game::receive_all) {
+            self.point_at(pointed);
         }
         self.closing.retain(|program| !program.is_over());
     }
@@ -206,6 +210,16 @@ impl Workspace {
     pub fn choose(&mut self, id: &str) {
         self.chosen = Some(id.to_owned());
         self.page = Page::Element;
+    }
+
+    /// Takes what the person wants to ask about, and lets them write it.
+    pub fn point_at(&mut self, pointed: Pointed) {
+        self.pointed = Some(pointed);
+        self.page = Page::Agent;
+        self.is_team_open = true;
+        if let Some(chat) = &mut self.chat {
+            chat.wants_to_write = true;
+        }
     }
 
     /// Chooses a task and moves the board until its card is in the middle.

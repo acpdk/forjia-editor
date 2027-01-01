@@ -8,6 +8,7 @@ mod card;
 mod editor;
 mod outline;
 mod play;
+mod pointed;
 mod question;
 mod status;
 mod strips;

@@ -7,7 +7,7 @@
    stop.
 3. Done: play the game in its own window from the editor, pause it, go tick by tick, and save what the
    person played, which is repeated from its file to prove that it ends the same.
-4. Point: choose something in the game or on the board and ask for a change about it.
+4. Done: point: choose something in the game or on the board and ask for a change about it.
 5. Use a model with an API key instead of an agent.
 6. Installers for Windows, Linux and macOS.
 

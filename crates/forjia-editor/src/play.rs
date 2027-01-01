@@ -6,6 +6,7 @@ use eframe::egui::{Context, Label, RichText, Ui};
 use forjia_play::{Closing, End, Event, Failure, Order, Place, Proof, Session};
 
 use crate::editor::Request;
+use crate::pointed::Pointed;
 use crate::team::soft;
 use crate::texts::Texts;
 use crate::theme;
@@ -18,6 +19,8 @@ const BUTTON_AIR: f32 = 10.0;
 pub struct Game {
     session: Session,
     stage: Stage,
+    /// Whether the last click of the person on the game was on nothing.
+    missed: bool,
 }
 
 enum Stage {
@@ -38,18 +41,35 @@ impl Game {
 
     /// A game in a session that is already there.
     pub fn with(session: Session) -> Self {
-        Self { session, stage: Stage::Preparing }
+        Self { session, stage: Stage::Preparing, missed: false }
     }
 
-    /// Takes what has happened in the game.
-    pub fn receive_all(&mut self) {
+    /// Takes what has happened in the game. Returns the last thing that the person pointed at.
+    pub fn receive_all(&mut self) -> Option<Pointed> {
+        let mut last = None;
         while let Ok(event) = self.session.events.try_recv() {
             self.stage = match event {
-                Event::At(place) => Stage::Playing(place),
+                Event::At(place) => {
+                    self.missed = false;
+                    Stage::Playing(place)
+                }
+                // Nobody points at a game that goes on, so that line is of its rules.
+                Event::Pointed(_) if !self.is_paused() => continue,
+                Event::Pointed(pointed) => {
+                    let found = Pointed::in_game(pointed);
+                    self.missed = found.is_none();
+                    last = found.or(last);
+                    continue;
+                }
                 Event::Checking => Stage::Checking,
                 Event::Over(end) => Stage::Over(end),
             };
         }
+        last
+    }
+
+    fn is_paused(&self) -> bool {
+        matches!(&self.stage, Stage::Playing(place) if place.paused)
     }
 
     /// Starts to close the game.
@@ -82,6 +102,10 @@ pub fn controls(workspace: &Workspace, ui: &mut Ui) -> Option<Request> {
                 order(ui, texts.resume, Order::Resume);
                 order(ui, texts.one_tick, Order::Step);
                 ui.label(soft(&format!("{} {}", texts.paused_at, place.tick)));
+                if place.can_point {
+                    let hint = if game.missed { texts.nothing_there } else { texts.click_to_point };
+                    ui.add(Label::new(soft(hint)).truncate());
+                }
             } else {
                 order(ui, texts.pause, Order::Pause);
                 ui.label(soft(texts.playing));
