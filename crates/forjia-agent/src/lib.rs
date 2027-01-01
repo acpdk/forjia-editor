@@ -12,7 +12,7 @@ mod wire;
 pub use conversation::{Conversation, Entry, Pending, State, Step};
 pub use installed::{Installed, find_installed, known_names, orders_in};
 pub use session::{Closing, Session};
-pub use text::clean;
+pub use text::{clean, one_line, short};
 pub use wire::{Answer, AnswerKind, Event, Question, StepChange, StepState, TurnEnd};
 
 #[cfg(feature = "pretend")]

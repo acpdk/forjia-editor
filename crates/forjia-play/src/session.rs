@@ -248,6 +248,7 @@ fn listen(output: ChildStdout, tell: &impl Fn(Event)) -> Option<Answer> {
         }
         match Line::of(&String::from_utf8_lossy(&line)) {
             Line::At(place) => tell(Event::At(place)),
+            Line::Pointed(pointed) => tell(Event::Pointed(pointed)),
             Line::Last(answer) => return Some(answer),
             Line::Other => {}
         }
@@ -270,7 +271,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::wire::Place;
+    use crate::wire::{Place, Pointed};
 
     const LONG: Duration = Duration::from_secs(20);
     /// Says where it is after each order, and ends when it is told or its input does.
@@ -291,7 +292,11 @@ echo '{"ok": true, "data": {"tick": 2, "hash": "h", "saved_ticks": 2, "inputs": 
 
     fn program(folder: &TempDir, name: &str, text: &str) -> PathBuf {
         let path = folder.path().join(name);
-        fs::write(&path, format!("#!/bin/sh\n{text}")).unwrap();
+        // Another process writes it. A program that a test starts meanwhile would inherit a file that this
+        // one has open, and nobody can run a file that is open to be written.
+        let mut writer = Command::new("sh");
+        writer.args(["-c", r#"printf '#!/bin/sh\n%s' "$1" > "$0""#]).arg(&path).arg(text);
+        assert!(writer.status().unwrap().success());
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         path
     }
@@ -313,7 +318,7 @@ echo '{"ok": true, "data": {"tick": 2, "hash": "h", "saved_ticks": 2, "inputs": 
     }
 
     fn at(tick: u64, paused: bool) -> Event {
-        Event::At(Place { tick, paused })
+        Event::At(Place { tick, paused, can_point: false })
     }
 
     fn wait_for(path: &Path, text: &str) {
@@ -342,6 +347,15 @@ echo '{"ok": true, "data": {"tick": 2, "hash": "h", "saved_ticks": 2, "inputs": 
             asked.lines().filter_map(|line| serde_json::from_str(line).ok()).collect();
         let names: Vec<_> = orders.iter().map(|order| order["order"].as_str().unwrap()).collect();
         assert_eq!(names, ["pause", "step", "resume", "close"]);
+    }
+
+    #[test]
+    fn what_the_person_points_at_arrives() {
+        let folder = tempfile::tempdir().unwrap();
+        let line = r#"{"tick": 3, "paused": true, "scene": "a.json", "pointed": []}"#;
+        let session = start(&folder, &format!("echo '{line}'\nread -r line"));
+        let pointed = Pointed { tick: 3, scene: "a.json".into(), things: Vec::new() };
+        assert_eq!(next(&session), Event::Pointed(pointed));
     }
 
     #[test]

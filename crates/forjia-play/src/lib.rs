@@ -8,4 +8,4 @@ mod session;
 mod wire;
 
 pub use session::{Closing, Order, Session};
-pub use wire::{End, Event, Failure, Place, Proof};
+pub use wire::{End, Event, Failure, Place, Pointed, Proof, Thing};

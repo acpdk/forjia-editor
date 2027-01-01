@@ -5,10 +5,12 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 /// Something that happened in a play.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// The game is open and is here.
     At(Place),
+    /// The person clicked on the picture of the paused game.
+    Pointed(Pointed),
     /// The game has closed, and its play is being repeated.
     Checking,
     /// Nothing more will come.
@@ -22,6 +24,37 @@ pub struct Place {
     pub tick: u64,
     /// Whether it waits for an order.
     pub paused: bool,
+    /// Whether a click on the paused game says what is there. Those that say their scene do.
+    #[serde(default, rename = "scene", deserialize_with = "is_there")]
+    pub can_point: bool,
+}
+
+fn is_there<'de, D: serde::Deserializer<'de>>(value: D) -> Result<bool, D::Error> {
+    Ok(Option::<serde::de::IgnoredAny>::deserialize(value)?.is_some())
+}
+
+/// What the person pointed at in the game.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Pointed {
+    /// Ticks played.
+    pub tick: u64,
+    /// The file of the level, from the folder of the game.
+    pub scene: String,
+    /// What is there: what is seen first, before what is behind it.
+    #[serde(rename = "pointed")]
+    pub things: Vec<Thing>,
+}
+
+/// One entity of the game.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Thing {
+    /// Its name in the scene.
+    pub entity: String,
+    /// What the rules look for in it.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// The place of it that was clicked, in metres.
+    pub place: [f64; 3],
 }
 
 /// How a play ended.
@@ -118,6 +151,7 @@ impl Way {
 /// A line that the game writes.
 pub enum Line {
     At(Place),
+    Pointed(Pointed),
     Last(Answer),
     /// Something else, such as an order that it did not understand.
     Other,
@@ -125,6 +159,10 @@ pub enum Line {
 
 impl Line {
     pub fn of(text: &str) -> Self {
+        // It is also a place.
+        if let Ok(pointed) = serde_json::from_str(text) {
+            return Self::Pointed(pointed);
+        }
         if let Ok(place) = serde_json::from_str(text) {
             return Self::At(place);
         }
@@ -194,10 +232,25 @@ mod tests {
     #[test]
     fn a_line_of_the_game_is_a_place_or_its_last_answer() {
         let place = Line::of(r#"{"tick": 7, "paused": true, "status": "won", "level": null}"#);
-        assert!(matches!(place, Line::At(Place { tick: 7, paused: true })));
+        assert!(matches!(place, Line::At(Place { tick: 7, paused: true, can_point: false })));
+        let place = Line::of(r#"{"tick": 7, "paused": true, "scene": "a.json"}"#);
+        assert!(matches!(place, Line::At(Place { tick: 7, paused: true, can_point: true })));
         assert!(matches!(Line::of(r#"{"ok": true, "data": {}}"#), Line::Last(_)));
         assert!(matches!(Line::of(r#"{"error": "no such order"}"#), Line::Other));
         assert!(matches!(Line::of("a word of the rules"), Line::Other));
+    }
+
+    #[test]
+    fn what_the_person_points_at_comes_with_its_scene_and_its_tick() {
+        let line = Line::of(
+            r#"{"tick": 7, "paused": true, "status": "playing", "level": null, "scene": "a.json",
+            "pointed": [{"entity": "coin_1", "tags": ["coin"], "place": [0.5, 1, -2]}]}"#,
+        );
+        let Line::Pointed(pointed) = line else { panic!("it is no place") };
+        assert_eq!((pointed.tick, &*pointed.scene), (7, "a.json"));
+        let thing =
+            Thing { entity: "coin_1".into(), tags: vec!["coin".into()], place: [0.5, 1.0, -2.0] };
+        assert_eq!(pointed.things, [thing]);
     }
 
     #[test]

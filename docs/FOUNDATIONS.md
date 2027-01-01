@@ -20,6 +20,7 @@ The promises are in [guarantees.md](guarantees.md); what is incomplete, in [debt
 | An agent | It does something that the person did not see or want | Its questions wait for the person, shown whole and without hidden letters; it works in the folder of the game, but the editor is no sandbox: what it may do without asking is decided by its own settings (U9) |
 | The code of a game | It does something that the person does not want | It is built and run only when the person presses Play, with their account and no sandbox, like any program that they start: play only a game that you trust |
 | A game being played | It hangs, fails or writes without end | It is another process; its lines, and those that wait to be read, have a limit, and one that does not close in five seconds is killed |
+| The names in a game | They tell the agent something as if the person had said it | Each one goes in its own line, cut and without hidden letters, and all that is sent is over the request before the person sends it |
 | The folder of a game | It brings settings that let an agent act without asking, or that start programs | The editor names those that it knows and asks before it starts the agent (U11) |
 | The `PATH` | A program left in the folder of the game runs as an agent | Only whole paths are looked at, and an agent starts only when the person chooses it |
 | Dependencies | A malicious or withdrawn release | Exact versions in `Cargo.lock`, none younger than 7 days, each with its reason in [dependencies.md](dependencies.md) |

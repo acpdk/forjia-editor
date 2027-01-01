@@ -5,6 +5,7 @@ use forjia_board::Edit;
 use forjia_project::{Status, Task};
 
 use crate::agent;
+use crate::pointed::Pointed;
 use crate::strips::paint_mark;
 use crate::theme;
 use crate::workspace::{Page, Workspace};
@@ -134,7 +135,11 @@ fn element(workspace: &mut Workspace, ui: &mut Ui) {
     let needs: Vec<String> = task.depends.iter().map(|id| texts.task(id)).collect();
     list(ui, texts.needs, &needs);
     list(ui, texts.done_when, &task.accept);
-    let id = task.id.clone();
+    let (id, title) = (task.id.clone(), task.title.clone());
+    ui.add_space(10.0);
+    if ui.button(texts.ask_about_it).clicked() {
+        workspace.point_at(Pointed::Task { id: id.clone(), title });
+    }
     if workspace.board_file.place_of(&id).is_some() {
         ui.add_space(10.0);
         if ui.button(texts.place_back).clicked() {

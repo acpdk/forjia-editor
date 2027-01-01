@@ -65,6 +65,19 @@ same. Nobody has to wait for that: playing again or closing the editor stops it.
 A game that the editor closes ends its input, saves the play and leaves. One that does not in five
 seconds is killed, and its play is lost.
 
+## Pointing
+
+A click on the paused game is answered by the game, which knows what is there: the file of the level, the
+tick, and the entities under the pointer, what is seen first before the others. The editor shows the first
+one over the request, where the person can choose another or remove it. A task of the board gets there with
+a button of its page.
+
+What was pointed at goes with the next request and no other, as lines after the words of the person, who
+sees all of them over the request before sending it. Only a paused game can point, so that one that goes on
+does not change what the person is asking about. The names come from the game, so each one is cut, put in one line and
+shown without hidden letters. A game whose engine does not say its scene cannot be pointed at, and the
+window does not offer it.
+
 ## The board file
 
 `.forjia/board.json` has `format`, `places` (task id to `[x, y]`) and `strokes` (lists of `[x, y]`).
