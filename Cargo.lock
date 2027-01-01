@@ -1442,12 +1442,23 @@ dependencies = [
  "egui_kittest",
  "forjia-agent",
  "forjia-board",
+ "forjia-play",
  "forjia-project",
  "futures",
  "image",
  "rfd",
  "serde_json",
  "sys-locale",
+ "tempfile",
+]
+
+[[package]]
+name = "forjia-play"
+version = "0.1.0"
+dependencies = [
+ "forjia-project",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

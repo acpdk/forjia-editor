@@ -7,6 +7,7 @@ use eframe::egui::{
 use forjia_project::{StageState, Status};
 
 use crate::editor::Request;
+use crate::play;
 use crate::status;
 use crate::theme;
 use crate::workspace::{Tool, Workspace};
@@ -65,6 +66,9 @@ pub fn menus(workspace: &mut Workspace, ui: &mut Ui) -> Option<Request> {
                     ui.ctx().set_theme(theme);
                 }
             }
+        });
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            request = request.or(play::controls(workspace, ui));
         });
     });
     request

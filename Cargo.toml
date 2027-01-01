@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 forjia-agent = { path = "crates/forjia-agent" }
 forjia-board = { path = "crates/forjia-board" }
+forjia-play = { path = "crates/forjia-play" }
 forjia-project = { path = "crates/forjia-project" }
 agent-client-protocol = { version = "5.10", features = ["process"] }
 async-io = "2"

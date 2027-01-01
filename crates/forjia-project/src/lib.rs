@@ -11,7 +11,9 @@ mod reader;
 mod runs;
 mod text;
 
-pub use flow::{Flow, FlowError, Stage, StageState, read_flow};
+pub use flow::{
+    Flow, FlowError, Stage, StageState, answer_of, forjia_command, hide_console, read_flow,
+};
 pub use game::{Game, Level};
 pub use plan::{Plan, Status, Task};
 pub use program::{find_program, program_folders};

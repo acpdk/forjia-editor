@@ -246,7 +246,7 @@ fn an_agent_that_was_closed_before_the_game_is_waited_for_too() {
     workspace.close_chat();
     let closing = workspace.close();
     assert_eq!(closing.len(), 1);
-    closing.into_iter().for_each(forjia_agent::Closing::wait);
+    closing.into_iter().for_each(crate::workspace::Closing::wait);
     let pid = fs::read_to_string(&pid).unwrap();
     let is_there = std::process::Command::new("kill").args(["-0", pid.trim()]).output().unwrap();
     assert!(!is_there.status.success(), "it is still running");

@@ -4,11 +4,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{Context, Pos2, TextureHandle, TextureOptions};
-use forjia_agent::{Closing, Installed};
+use forjia_agent::Installed;
 use forjia_board::{Board, BoardFile, Camera, Edit, Layout, Stroke};
 use forjia_project::{Flow, FlowError, Snapshot, Task};
 
 use crate::agent::{Chat, Doubt};
+use crate::play::Game;
 use crate::texts::Texts;
 use crate::watch::{News, Watch};
 
@@ -39,6 +40,30 @@ pub enum Page {
     Agent,
 }
 
+/// A program that the window started and that is ending.
+pub enum Closing {
+    Agent(forjia_agent::Closing),
+    Game(forjia_play::Closing),
+}
+
+impl Closing {
+    /// Whether the program is gone.
+    pub fn is_over(&self) -> bool {
+        match self {
+            Self::Agent(agent) => agent.is_over(),
+            Self::Game(game) => game.is_over(),
+        }
+    }
+
+    /// Waits until the program is gone.
+    pub fn wait(self) {
+        match self {
+            Self::Agent(agent) => agent.wait(),
+            Self::Game(game) => game.wait(),
+        }
+    }
+}
+
 /// One open game.
 pub struct Workspace {
     pub root: PathBuf,
@@ -47,7 +72,9 @@ pub struct Workspace {
     pub chat: Option<Chat>,
     /// An agent that waits for the person to say whether they trust the game.
     pub doubt: Option<Doubt>,
-    /// Agents that are ending.
+    /// The game that the person plays, or the last one.
+    pub play: Option<Game>,
+    /// Programs that are ending.
     closing: Vec<Closing>,
     pub texts: &'static Texts,
     pub game: Snapshot,
@@ -85,6 +112,7 @@ impl Workspace {
             agents: None,
             chat: None,
             doubt: None,
+            play: None,
             closing: Vec::new(),
             texts,
             game: Snapshot::default(),
@@ -115,7 +143,10 @@ impl Workspace {
         if let Some(chat) = &mut self.chat {
             chat.receive_all(context);
         }
-        self.closing.retain(|agent| !agent.is_over());
+        if let Some(play) = &mut self.play {
+            play.receive_all();
+        }
+        self.closing.retain(|program| !program.is_over());
     }
 
     /// Starts the agent that was waiting.
@@ -127,12 +158,23 @@ impl Workspace {
 
     /// Ends the conversation with the agent.
     pub fn close_chat(&mut self) {
-        self.closing.extend(self.chat.take().map(Chat::close));
+        self.closing.extend(self.chat.take().map(|chat| Closing::Agent(chat.close())));
     }
 
-    /// Closes the game. The program has to wait for these agents before it ends.
+    /// Opens the game for the person to play it.
+    pub fn start_play(&mut self, forjia: &Path, context: &Context) {
+        self.close_play();
+        self.play = Some(Game::start(forjia, &self.root, context));
+    }
+
+    fn close_play(&mut self) {
+        self.closing.extend(self.play.take().map(|play| Closing::Game(play.close())));
+    }
+
+    /// Closes the game. The program has to wait for these programs before it ends.
     pub fn close(mut self) -> Vec<Closing> {
         self.close_chat();
+        self.close_play();
         self.closing
     }
 

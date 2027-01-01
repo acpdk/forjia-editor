@@ -4,8 +4,6 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Align, CentralPanel, Context, Frame, Layout, Panel, RichText, Ui};
 
-use forjia_agent::Closing;
-
 use crate::canvas;
 use crate::outline;
 use crate::strips;
@@ -13,7 +11,7 @@ use crate::team;
 use crate::texts::Texts;
 use crate::theme;
 use crate::watch::Watch;
-use crate::workspace::Workspace;
+use crate::workspace::{Closing, Workspace};
 
 const OUTLINE_WIDTH: f32 = 190.0;
 const TEAM_WIDTH: f32 = 320.0;
@@ -23,6 +21,8 @@ const TEAM_WIDTH: f32 = 320.0;
 pub enum Request {
     /// Ask for a folder and open it.
     OpenFolder,
+    /// Open it to play it.
+    Play,
     /// Go back to the first page.
     Close,
 }
@@ -32,7 +32,7 @@ pub struct Editor {
     texts: &'static Texts,
     forjia: PathBuf,
     open: Option<(Workspace, Watch)>,
-    /// Agents of games that were closed and that are ending.
+    /// Programs of games that were closed and that are ending.
     closing: Vec<Closing>,
     /// Why the last folder could not be opened.
     problem: Option<String>,
@@ -58,7 +58,7 @@ impl Editor {
     }
 
     fn close_game(&mut self) {
-        self.closing.retain(|agent| !agent.is_over());
+        self.closing.retain(|program| !program.is_over());
         if let Some((workspace, _)) = self.open.take() {
             self.closing.extend(workspace.close());
         }
@@ -78,6 +78,11 @@ impl Editor {
             Some(Request::OpenFolder) => {
                 if let Some(folder) = rfd::FileDialog::new().pick_folder() {
                     self.open(&folder, ui.ctx());
+                }
+            }
+            Some(Request::Play) => {
+                if let Some((workspace, _)) = &mut self.open {
+                    workspace.start_play(&self.forjia, ui.ctx());
                 }
             }
             Some(Request::Close) => self.close_game(),
