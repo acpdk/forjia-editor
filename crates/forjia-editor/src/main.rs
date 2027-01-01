@@ -7,6 +7,7 @@ mod canvas;
 mod card;
 mod editor;
 mod outline;
+mod play;
 mod question;
 mod status;
 mod strips;

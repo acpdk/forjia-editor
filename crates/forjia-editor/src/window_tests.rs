@@ -18,6 +18,7 @@ use crate::watch::News;
 use crate::workspace::{Page, Tool, Workspace};
 
 mod agent;
+mod play;
 
 use agent::{hear, question, window_with_agent};
 

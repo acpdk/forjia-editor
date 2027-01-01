@@ -16,16 +16,18 @@ The promises are in [guarantees.md](guarantees.md); what is incomplete, in [debt
 |---|---|---|
 | Files of a game | A damaged or hostile file stops the program or fills the memory | At most 16 MB for each text and 512 MB for each decoded picture; a mistake is shown and the last good state stays |
 | `.forjia/board.json` | The same, or losing what a newer editor wrote | Limits on strokes, points and places; a file that is not understood is never written over |
-| The `forjia` command | It hangs or fails | It runs apart, is stopped after two minutes, and its answer has a limit |
+| The `forjia` command | It hangs or fails | It runs apart and its answer has a limit. Asking for the stages is stopped after two minutes; getting a game ready, which can compile for longer, when the person cancels it |
 | An agent | It does something that the person did not see or want | Its questions wait for the person, shown whole and without hidden letters; it works in the folder of the game, but the editor is no sandbox: what it may do without asking is decided by its own settings (U9) |
+| The code of a game | It does something that the person does not want | It is built and run only when the person presses Play, with their account and no sandbox, like any program that they start: play only a game that you trust |
+| A game being played | It hangs, fails or writes without end | It is another process; its lines, and those that wait to be read, have a limit, and one that does not close in five seconds is killed |
 | The folder of a game | It brings settings that let an agent act without asking, or that start programs | The editor names those that it knows and asks before it starts the agent (U11) |
 | The `PATH` | A program left in the folder of the game runs as an agent | Only whole paths are looked at, and an agent starts only when the person chooses it |
 | Dependencies | A malicious or withdrawn release | Exact versions in `Cargo.lock`, none younger than 7 days, each with its reason in [dependencies.md](dependencies.md) |
 
-Opening a game runs only `forjia`, never a program from the folder of the game. The editor opens no
+Opening a game runs only `forjia`, never a program from the folder of the game; pressing Play does. The editor opens no
 network connection and collects nothing; an agent has its own connections. There is no `unsafe` code
-in it. A model that had not written the code audited how a person approves what an agent asks and how
-agents are closed. There has been no external security audit.
+in it. A model that had not written the code audited how a person approves what an agent asks, how
+agents are closed, and how a game is opened, directed and repeated. There has been no external security audit.
 
 ## What checks what
 

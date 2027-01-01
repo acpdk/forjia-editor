@@ -22,9 +22,12 @@ It is an early base, not a release. Today it:
 - lets a person move cards and draw on the board, and keeps both in `.forjia/board.json`;
 - starts an agent that is installed (Claude Agent, Codex, Copilot, Gemini CLI, goose or OpenCode),
   asks it for something, shows what it does and waits for the person when it asks;
+- plays the game in its own window: pauses it, goes tick by tick, and saves what you played, which it
+  repeats to check that it ends the same (the game needs a version of ForjIA Engine with
+  `play --orders`);
 - has a light and a dark theme, and speaks English and Spanish.
 
-It does not run the game yet, and most agents have not been tried in depth: see
+You cannot point at something in the game yet, and most agents have not been tried in depth: see
 [the roadmap](docs/roadmap.md) and [the known debt](docs/debt.md).
 
 ## Run it
@@ -36,7 +39,8 @@ It needs [Rust](https://rustup.rs); `rust-toolchain.toml` picks the version. On 
 cargo run -- examples/moss-and-key
 ```
 
-The stages need the `forjia` command. Without it the rest works and the window says what is missing.
+The stages and the Play button need the `forjia` command. Without it the rest works and the window
+says what is missing.
 
 | Input | Does |
 |---|---|

@@ -26,8 +26,8 @@ STABLE = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:\+.*)?")
 
 # Versions let in before the wait, `(name, version): "RUSTSEC-YYYY-NNNN"`, the advisory each fixes.
 EARLY = {
-    ("zbus", "5.19.2"): "RUSTSEC-2026-0740",
-    ("zbus_macros", "5.19.2"): "RUSTSEC-2026-0740",
+    ("zbus", "5.19.3"): "RUSTSEC-2026-0752",
+    ("zbus_macros", "5.19.3"): "RUSTSEC-2026-0752",
     ("zvariant", "5.15.2"): "RUSTSEC-2026-0741",
     ("zvariant_utils", "4.2.1"): "RUSTSEC-2026-0741",
 }

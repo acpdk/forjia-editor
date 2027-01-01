@@ -6,6 +6,7 @@ use std::fmt;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -15,6 +16,8 @@ use crate::program::{find_program, program_folders};
 
 /// Longest wait for the answer. A small game takes about half a second.
 const TIME_LIMIT: Duration = Duration::from_secs(120);
+/// Time that the answer of a program that is gone may take to arrive.
+const TIME_TO_HEAR: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(20);
 const MAX_ANSWER_BYTES: u64 = 4 * 1024 * 1024;
 /// Without it, each question would open a black window over the editor.
@@ -101,10 +104,20 @@ impl Flow {
 ///
 /// The program is missing, does not answer in two minutes, or answers something else.
 pub fn read_flow(forjia: &Path, root: &Path) -> Result<Flow, FlowError> {
-    let mut command = Command::new(whole_path(forjia, &program_folders())?);
+    let mut command = forjia_command(forjia)?;
     command.args(["flow", "status", "--all", "--root"]).arg(root);
-    let answer = answer_of(command, TIME_LIMIT)?;
+    let start = Instant::now();
+    let answer = answer_of(command, &|| start.elapsed() >= TIME_LIMIT)?;
     Flow::from_answer(&answer)
+}
+
+/// The command `forjia`, without its arguments.
+///
+/// # Errors
+///
+/// The program is not on this computer.
+pub fn forjia_command(forjia: &Path) -> Result<Command, FlowError> {
+    Ok(Command::new(whole_path(forjia, &program_folders())?))
 }
 
 /// Where the program is. Only the name is looked for; the person chose any other path.
@@ -117,9 +130,21 @@ fn whole_path(forjia: &Path, folders: &[PathBuf]) -> Result<PathBuf, FlowError> 
     }
 }
 
-fn answer_of(mut command: Command, limit: Duration) -> Result<String, FlowError> {
+/// Runs a program without a window of its own.
+pub fn hide_console(command: &mut Command) {
     #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
+    std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
+    #[cfg(not(windows))]
+    let _: &Command = command;
+}
+
+/// What a program writes until it ends. Blocks until then, or until `gives_up`, which stops it.
+///
+/// # Errors
+///
+/// The program does not start, is stopped or writes something that is no text.
+pub fn answer_of(mut command: Command, gives_up: &dyn Fn() -> bool) -> Result<String, FlowError> {
+    hide_console(&mut command);
     let child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
     let mut child = child.map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => FlowError::NotInstalled,
@@ -127,26 +152,28 @@ fn answer_of(mut command: Command, limit: Duration) -> Result<String, FlowError>
     })?;
     // Read while it runs: a program that fills the pipe waits for a reader.
     let output = child.stdout.take();
-    let reading = thread::spawn(move || {
+    let (send, answer) = mpsc::channel();
+    thread::spawn(move || {
         let mut text = String::new();
-        let output = output.ok_or_else(|| io::Error::other("no output"))?;
-        output.take(MAX_ANSWER_BYTES).read_to_string(&mut text)?;
-        Ok::<String, io::Error>(text)
+        let read = output
+            .ok_or_else(|| io::Error::other("no output"))
+            .and_then(|output| output.take(MAX_ANSWER_BYTES).read_to_string(&mut text));
+        send.send(read.map(|_| text))
     });
-    wait(&mut child, limit)?;
-    match reading.join() {
+    wait(&mut child, gives_up)?;
+    // Another program that it started can keep its output open for ever.
+    match answer.recv_timeout(TIME_TO_HEAR) {
         Ok(Ok(text)) => Ok(text),
         Ok(Err(error)) => Err(FlowError::Failed(error.to_string())),
         Err(_) => Err(FlowError::Failed("its answer could not be read".into())),
     }
 }
 
-fn wait(child: &mut Child, limit: Duration) -> Result<(), FlowError> {
-    let start = Instant::now();
+fn wait(child: &mut Child, gives_up: &dyn Fn() -> bool) -> Result<(), FlowError> {
     loop {
         match child.try_wait() {
             Ok(Some(_)) => return Ok(()),
-            Ok(None) if start.elapsed() < limit => thread::sleep(POLL),
+            Ok(None) if !gives_up() => thread::sleep(POLL),
             Ok(None) => {
                 stop(child);
                 return Err(FlowError::TooSlow);
@@ -168,6 +195,29 @@ fn stop(child: &mut Child) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_stages_are_asked_of_the_program_that_was_chosen() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().join("forjia");
+        let text = r#"#!/bin/sh
+[ "$1 $2" = "flow status" ] && echo '{"ok": true, "summary": "", "data": {"stages": []}}'"#;
+        std::fs::write(&program, text).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(read_flow(&program, folder.path()).unwrap().stages.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_a_program_started_does_not_hold_its_answer() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "sleep 30 & echo done"]);
+        let start = Instant::now();
+        assert!(matches!(answer_of(command, &|| false), Err(FlowError::Failed(_))));
+        assert!(start.elapsed() < Duration::from_secs(20));
+    }
 
     #[test]
     fn a_failing_game_still_answers_with_its_stages() {
@@ -216,7 +266,8 @@ mod tests {
         let mut command = Command::new("sleep");
         command.arg("5");
         let start = Instant::now();
-        assert_eq!(answer_of(command, Duration::from_millis(100)), Err(FlowError::TooSlow));
+        let is_late = || start.elapsed() > Duration::from_millis(100);
+        assert_eq!(answer_of(command, &is_late), Err(FlowError::TooSlow));
         assert!(start.elapsed() < Duration::from_secs(4));
     }
 
@@ -233,6 +284,6 @@ mod tests {
     fn an_answer_larger_than_a_pipe_arrives_whole() {
         let mut command = Command::new("head");
         command.args(["-c", "3000000", "/dev/zero"]);
-        assert_eq!(answer_of(command, TIME_LIMIT).unwrap().len(), 3_000_000);
+        assert_eq!(answer_of(command, &|| false).unwrap().len(), 3_000_000);
     }
 }

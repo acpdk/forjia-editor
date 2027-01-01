@@ -10,15 +10,17 @@ so when one of them fails the editor stays open.
 | Files of the game | Read every second; only `.forjia/board.json` is written | Done |
 | `forjia` | `forjia flow status --all`, whose answer is JSON | Done |
 | An agent | Agent Client Protocol over the input and output of its process | Done |
-| The game | Its own process, which sends pictures and takes orders | 0.1, needs changes in ForjIA Engine |
+| The game | `forjia engine play` gets it ready and says how it is opened; then it takes orders as JSON in its input and says where it is in its output | Done |
+| Pictures of the game inside the editor | The game would send them | 0.1, needs changes in ForjIA Engine |
 
 The game cannot share the graphics device of the editor either: egui 0.38 uses wgpu 30 and
 ForjIA Engine uses wgpu 31.
 
 ## Crates
 
-`forjia-editor` → `forjia-board` → `forjia-project`, and `forjia-editor` → `forjia-agent`. Those
-below the window have no graphics, so their rules are tested without a screen.
+`forjia-editor` → `forjia-board` → `forjia-project`, `forjia-editor` → `forjia-play` →
+`forjia-project`, and `forjia-editor` → `forjia-agent`. Those below the window have no graphics, so
+their rules are tested without a screen.
 
 | Threads of `forjia-editor` | Does |
 |---|---|
@@ -26,6 +28,7 @@ below the window have no graphics, so their rules are tested without a screen.
 | Files | Reads the game every second and decodes new pictures |
 | Stages | Asks `forjia` after each change, and every 30 s |
 | Agent | Holds the conversation with an agent, while one is open |
+| Play | Gets the game ready, waits until it closes and repeats what was played. Two more read and write what it says and is told |
 
 The threads send `News` through a channel and wake the window, which sleeps when nothing changes.
 Dropping the `Watch` of a game ends both.
@@ -47,6 +50,20 @@ An agent may try to get a yes to something that the person has not read. So a qu
 and all that the tool was given, nothing runs past the side of the window, and it can be allowed only
 once its end was in sight. The buttons of each question do nothing for the first moment, so a second
 click never answers the next one.
+
+## Playing
+
+ForjIA decides how a game is built, checked and opened, and the game itself writes the play, in
+`.forjia/plays/`. The editor only passes on what the person wants, so a game that changes its format
+needs nothing new here. The game runs in its own window, because the editor and the engine cannot
+share the graphics device.
+
+When the game closes, the editor runs it again from the file, without a window, and compares the
+last tick and the hash of the world. Only when both are equal does it say that the play repeats the
+same. Nobody has to wait for that: playing again or closing the editor stops it.
+
+A game that the editor closes ends its input, saves the play and leaves. One that does not in five
+seconds is killed, and its play is lost.
 
 ## The board file
 
