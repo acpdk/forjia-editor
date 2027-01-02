@@ -228,6 +228,17 @@ fn an_agent_that_dies_tells_its_last_words() {
 
 #[cfg(unix)]
 #[test]
+fn every_agent_is_told_that_each_message_is_one_request() {
+    let mut agent =
+        program("/bin/sh", &["-c", "echo one=$FORJIA_ONE_REQUEST own=$OWN >&2; exit 3"]);
+    agent.environment = vec![("OWN".into(), "kept".into())];
+    let session = Session::start(agent, &std::env::temp_dir(), || {});
+    let Event::Closed(Some(why)) = next(&session) else { panic!("a reason") };
+    assert!(why.contains("one=1 own=kept"), "{why}");
+}
+
+#[cfg(unix)]
+#[test]
 fn closing_ends_an_agent_that_never_answers_and_what_it_started() {
     let folder = tempfile::tempdir().unwrap();
     let note = folder.path().join("pid");

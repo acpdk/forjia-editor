@@ -51,6 +51,19 @@ and all that the tool was given, nothing runs past the side of the window, and i
 once its end was in sight. The buttons of each question do nothing for the first moment, so a second
 click never answers the next one.
 
+Each agent starts with `FORJIA_ONE_REQUEST=1`. With it, ForjIA lets the agent end when a small change is
+done, instead of holding it until the whole game is. To go on with the game there is a button, which
+sends `Continue the ForjIA run.`: ForjIA knows those words, so they are the same in every language. It is
+there only while a stage is missing in a game that ForjIA holds the agent to (not in a guided one, where
+the agent waits at each step), and what the person was writing stays for their next request.
+
+## Levels
+
+`data.levels` of `forjia flow status` has ForjIA's verdict of each level, the same with which it proves the
+stage. The files of the plays give only the last picture and when to ask again: the newest play may be of a
+bot that only tries things, and losing one proves nothing. Without a verdict, because ForjIA is older or a
+file cannot be read now, a level shows only the state of its task; the second is told in the bar below.
+
 ## Playing
 
 ForjIA decides how a game is built, checked and opened, and the game itself writes the play, in

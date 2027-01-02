@@ -2,9 +2,10 @@
 
 use eframe::egui::{Align2, RichText, Role, ScrollArea, Sense, Stroke, Ui, Vec2, WidgetInfo};
 use forjia_board::Edit;
-use forjia_project::{Status, Task};
+use forjia_project::{LevelState, Status, Task};
 
 use crate::agent;
+use crate::card::told;
 use crate::pointed::Pointed;
 use crate::strips::paint_mark;
 use crate::theme;
@@ -122,15 +123,17 @@ fn element(workspace: &mut Workspace, ui: &mut Ui) {
     if task.attempts > 0 {
         ui.label(soft(&format!("{}: {}", texts.sent_back, task.attempts)));
     }
-    if let Some(run) = workspace.game.runs.get(&task.id) {
-        let (text, color) = if run.passed {
-            (texts.bot_finishes, theme::colors(ui.ctx()).ink)
-        } else {
-            (texts.bot_fails, theme::colors(ui.ctx()).red)
+    if let Some(level) = workspace.verdict(&task.id) {
+        let colors = theme::colors(ui.ctx());
+        let shown = match level.state {
+            LevelState::Passed => Some((texts.bot_finishes, colors.ink)),
+            LevelState::Failed => Some((texts.bot_fails, colors.red)),
+            LevelState::Unplayed => Some((texts.bot_has_not_played, colors.soft_ink)),
+            LevelState::Unknown => None,
         };
-        ui.label(
-            RichText::new(format!("{text} ({:.1} s). {}", run.seconds, run.reason)).color(color),
-        );
+        if let Some((text, color)) = shown {
+            ui.label(RichText::new(told(text, level)).color(color));
+        }
     }
     let needs: Vec<String> = task.depends.iter().map(|id| texts.task(id)).collect();
     list(ui, texts.needs, &needs);

@@ -194,17 +194,22 @@ mod tests {
     #[test]
     fn each_level_shows_its_newest_play_and_picture() {
         let folder = game();
-        let result = |run: &str, passed: bool| {
-            let text = format!(r#"{{"level": "level-01", "passed": {passed}, "seconds": 5.0}}"#);
+        let result = |run: &str, level: &str| {
+            let text = format!(r#"{{"level": "{level}", "passed": true}}"#);
             write(&folder, &format!("{RUNS_FOLDER}/{run}/result.json"), &text);
         };
+        let time = |seconds| std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
         let set_time = |file: &str, seconds: u64| {
-            let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
             let path = folder.path().join(RUNS_FOLDER).join(file);
-            fs::File::options().write(true).open(path).unwrap().set_modified(at).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_modified(time(seconds))
+                .unwrap();
         };
-        result("old", true);
-        result("new", false);
+        result("old", "level-01");
+        result("new", "level-01");
         set_time("old/result.json", 100);
         set_time("new/result.json", 200);
         for (picture, seconds) in [("a.png", 20), ("b.png", 10), ("c.txt", 30)] {
@@ -217,17 +222,32 @@ mod tests {
         for _ in 0..2 {
             let snapshot = reader.read();
             let run = &snapshot.runs["level-01"];
-            assert!(!run.passed);
+            assert_eq!(run.at, time(200));
             assert!(run.capture.as_ref().unwrap().0.ends_with("a.png"));
             assert_eq!(snapshot.runs.len(), 1);
         }
         // A play is read again only when its time says that it is another.
-        result("new", true);
+        result("new", "level-02");
         set_time("new/result.json", 200);
-        assert!(!reader.read().runs["level-01"].passed);
+        assert_eq!(reader.read().runs["level-01"].at, time(200));
         set_time("new/result.json", 201);
-        assert!(reader.read().runs["level-01"].passed);
+        let runs = reader.read().runs;
+        assert_eq!((runs["level-01"].at, runs["level-02"].at), (time(100), time(201)));
         fs::remove_dir_all(folder.path().join(RUNS_FOLDER).join("new")).unwrap();
-        assert!(reader.read().runs["level-01"].passed);
+        assert_eq!(reader.read().runs.len(), 1);
+    }
+
+    #[test]
+    fn a_play_of_several_routes_at_once_is_found_in_its_batch() {
+        let folder = game();
+        for (run, level) in [("batch-1/a", "level-01"), ("batch-1/b", "level-02"), ("old/c", "no")]
+        {
+            let text = format!(r#"{{"level": "{level}"}}"#);
+            write(&folder, &format!("{RUNS_FOLDER}/{run}/result.json"), &text);
+        }
+        write(&folder, &format!("{RUNS_FOLDER}/batch-1/a/captures/end.png"), "");
+        let runs = Reader::open(folder.path()).unwrap().read().runs;
+        assert_eq!(runs.keys().collect::<Vec<_>>(), ["level-01", "level-02"]);
+        assert!(runs["level-01"].capture.is_some());
     }
 }

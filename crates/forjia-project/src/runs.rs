@@ -1,4 +1,7 @@
-//! What the bot of ForjIA did in each level, from `.forjia/bot-runs/<run>/`.
+//! The plays of the bot of ForjIA in each level, from `.forjia/bot-runs/<run>/`.
+//!
+//! They say when something was played and how it looked. Whether a level can be finished is for
+//! ForjIA to say (`flow.rs`): the newest play may be of a bot that only tries things.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -14,14 +17,10 @@ const MAX_RUNS: usize = 5_000;
 const MAX_CAPTURES: usize = 1_000;
 
 /// The newest play of one level by the bot.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BotRun {
-    /// Whether the bot reached the goal without cheats.
-    pub passed: bool,
-    /// Why the play ended, in ForjIA's words.
-    pub reason: String,
-    /// How long it played.
-    pub seconds: f64,
+    /// When it ended.
+    pub at: SystemTime,
     /// Its newest picture and when it was written.
     pub capture: Option<(PathBuf, SystemTime)>,
 }
@@ -29,12 +28,6 @@ pub struct BotRun {
 #[derive(Clone, Deserialize)]
 struct ResultFile {
     level: String,
-    #[serde(default)]
-    passed: bool,
-    #[serde(default)]
-    reason: String,
-    #[serde(default)]
-    seconds: f64,
 }
 
 /// Remembers the results already read, because a finished play never changes.
@@ -48,8 +41,7 @@ impl Runs {
     pub(crate) fn newest(&mut self, folder: &Path) -> BTreeMap<String, BotRun> {
         let mut plays = Vec::new();
         let mut seen = BTreeMap::new();
-        for run in fs::read_dir(folder).into_iter().flatten().flatten().take(MAX_RUNS) {
-            let run = run.path();
+        for run in run_folders(folder).take(MAX_RUNS) {
             let Some((at, result)) = self.result(&run) else { continue };
             seen.insert(run.clone(), (at, result.clone()));
             plays.extend(result.map(|result| (at, run, result)));
@@ -57,11 +49,11 @@ impl Runs {
         self.read = seen;
         plays.sort_by(|one, other| (one.0, &one.1).cmp(&(other.0, &other.1)));
         // The last play of each level takes the place of those before it.
-        let newest: BTreeMap<String, (PathBuf, ResultFile)> = plays
-            .into_iter()
-            .map(|(_, run, result)| (result.level.clone(), (run, result)))
-            .collect();
-        newest.into_iter().map(|(level, (run, result))| (level, bot_run(&run, result))).collect()
+        let newest: BTreeMap<String, (SystemTime, PathBuf)> =
+            plays.into_iter().map(|(at, run, result)| (result.level, (at, run))).collect();
+        let bot_run =
+            |at, run: &Path| BotRun { at, capture: newest_picture(&run.join("captures")) };
+        newest.into_iter().map(|(level, (at, run))| (level, bot_run(at, &run))).collect()
     }
 
     fn result(&self, run: &Path) -> Option<(SystemTime, Option<ResultFile>)> {
@@ -75,13 +67,18 @@ impl Runs {
     }
 }
 
-fn bot_run(run: &Path, result: ResultFile) -> BotRun {
-    BotRun {
-        passed: result.passed,
-        reason: result.reason,
-        seconds: result.seconds,
-        capture: newest_picture(&run.join("captures")),
-    }
+/// The folder of each play. One of several routes at once has a folder for each, in `batch-<time>`.
+fn run_folders(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    folders_in(folder).flat_map(|run| {
+        let is_batch =
+            run.file_name().is_some_and(|name| name.to_string_lossy().starts_with("batch-"));
+        let inside = is_batch.then(|| folders_in(&run)).into_iter().flatten();
+        std::iter::once(run).chain(inside)
+    })
+}
+
+fn folders_in(folder: &Path) -> impl Iterator<Item = PathBuf> + use<> {
+    fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path())
 }
 
 /// The paths inside `result.json` are not used: they are absolute, so they would leave the folder

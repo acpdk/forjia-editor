@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use eframe::egui::{Context, Pos2, TextureHandle, TextureOptions};
 use forjia_agent::Installed;
 use forjia_board::{Board, BoardFile, Camera, Edit, Layout, Stroke};
-use forjia_project::{Flow, FlowError, Snapshot, Task};
+use forjia_project::{Flow, FlowError, Snapshot, Task, Verdict};
 
 use crate::agent::{Chat, Doubt};
 use crate::play::Game;
@@ -204,6 +204,11 @@ impl Workspace {
     /// The task that is chosen, if it is still in the plan.
     pub fn chosen_task(&self) -> Option<&Task> {
         self.game.plan.task(self.chosen.as_deref()?)
+    }
+
+    /// What ForjIA says of a level, if it is known.
+    pub fn verdict(&self, level: &str) -> Option<&Verdict> {
+        self.stages.as_ref()?.as_ref().ok()?.level(level)
     }
 
     /// Chooses a task and shows what it is.

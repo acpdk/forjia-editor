@@ -7,11 +7,13 @@ use eframe::egui::{self, Key, Modifiers, Pos2, Role, Theme, Vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use forjia_agent::{Event, Session};
-use forjia_project::{Flow, FlowError, Reader};
+use forjia_project::{Flow, FlowError, LevelState, Reader, Status, Verdict};
 use tempfile::TempDir;
 
 use crate::agent::Chat;
+use crate::card::level_state;
 use crate::editor::{Editor, show_workspace};
+use crate::pointed::Pointed;
 use crate::texts::Language;
 use crate::theme;
 use crate::watch::News;
@@ -82,6 +84,62 @@ fn shows_the_real_state_of_a_game() {
         ["Nivel 1, Hecha", "Nivel 2, En revisión", "Nivel 3, En marcha", "Nivel 4, Pendiente"]
     {
         assert_eq!(window.query_all_by_label(name).count(), 2, "{name}");
+    }
+}
+
+#[test]
+fn a_level_has_the_verdict_of_forjia_and_none_when_it_gives_none() {
+    let (_folder, mut window) = window();
+    let shows = |window: &Harness<'_, Workspace>, text: &str| {
+        window.query_by_label_contains(text).is_some()
+    };
+    // The files of the example say that the bot finished level 1. Only ForjIA decides it.
+    for (level, state, text) in [
+        ("level-01", LevelState::Passed, "El bot lo termina (5.0 s)"),
+        ("level-01", LevelState::Failed, "El bot no lo termina (5.0 s)"),
+        ("level-03", LevelState::Failed, "El bot no lo termina: stuck: no way to the goal"),
+        ("level-04", LevelState::Unplayed, "El bot aún no lo ha probado: never run"),
+    ] {
+        let Some(Ok(flow)) = &mut window.state_mut().stages else { unreachable!() };
+        let verdicts = flow.levels.as_mut().unwrap();
+        verdicts.iter_mut().find(|verdict| verdict.id == level).unwrap().state = state;
+        window.state_mut().choose(level);
+        window.run();
+        assert!(shows(&window, text), "{text}");
+    }
+    let Some(Ok(flow)) = &mut window.state_mut().stages else { unreachable!() };
+    flow.levels = None;
+    flow.levels_problem = Some("a.json is broken".into());
+    for level in ["level-01", "level-03"] {
+        window.state_mut().choose(level);
+        window.run();
+        assert!(!shows(&window, "El bot"), "{level}");
+    }
+    assert!(shows(&window, "No se sabe qué niveles se pueden terminar. a.json is broken"));
+}
+
+#[test]
+fn the_card_of_a_level_says_what_forjia_proved() {
+    let (texts, verdict) = (Language::En.texts(), |state| Verdict {
+        id: "level-01".into(),
+        state,
+        reason: String::new(),
+        seconds: Some(5.0),
+    });
+    for (state, task, mark, text) in [
+        (Some(LevelState::Passed), Status::Done, Status::Done, "The bot finishes it (5.0 s)"),
+        (Some(LevelState::Passed), Status::Doing, Status::Doing, "Working"),
+        (
+            Some(LevelState::Failed),
+            Status::Done,
+            Status::Failed,
+            "The bot does not finish it (5.0 s)",
+        ),
+        (Some(LevelState::Unplayed), Status::Done, Status::Done, "Done"),
+        (None, Status::Done, Status::Done, "Done"),
+    ] {
+        let verdict = state.map(verdict);
+        assert_eq!(level_state(verdict.as_ref(), task, texts), (mark, text.to_owned()));
     }
 }
 

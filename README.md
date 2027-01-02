@@ -18,10 +18,13 @@ It is an early base, not a release. Today it:
 
 - opens the folder of a game and shows its levels, tasks and phases, and follows their changes;
 - shows the nine stages of the game, as the `forjia` command proves them;
-- shows what the bot did in each level, with its last picture;
+- shows whether the bot proves that each level can be finished, as the `forjia` command says, with
+  its last picture;
 - lets a person move cards and draw on the board, and keeps both in `.forjia/board.json`;
 - starts an agent that is installed (Claude Agent, Codex, Copilot, Gemini CLI, goose or OpenCode),
   asks it for something, shows what it does and waits for the person when it asks;
+- lets a small change end when it is done, and goes on with the whole game with a button (both this and
+  the proof of each level need a version of ForjIA that knows them);
 - plays the game in its own window: pauses it, goes tick by tick, and saves what you played, which it
   repeats to check that it ends the same (the game needs a version of ForjIA Engine with
   `play --orders`);
