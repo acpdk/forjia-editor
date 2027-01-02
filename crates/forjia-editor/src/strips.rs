@@ -236,7 +236,11 @@ pub fn state(workspace: &Workspace, ui: &mut Ui) {
         ui.small(format!("{} {}", texts.part(finished, plan.tasks.len()), texts.accepted));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.small(format!("{:.0} %", workspace.camera.zoom() * 100.0));
-            let problems = workspace.board_problem.iter().chain(&workspace.game.problems);
+            let flow = workspace.stages.as_ref().and_then(|stages| stages.as_ref().ok());
+            let levels = flow.and_then(|flow| flow.levels_problem.as_ref());
+            let levels = levels.map(|why| format!("{}. {why}", texts.levels_unknown));
+            let problems =
+                workspace.board_problem.iter().chain(&workspace.game.problems).chain(&levels);
             for problem in problems {
                 let text = RichText::new(problem)
                     .size(theme::SMALL_TEXT)

@@ -23,6 +23,9 @@ use crate::workspace::Workspace;
 /// Events of the agent taken in a frame, so that one that never stops talking does not stop the window.
 const EVENTS_IN_A_FRAME: usize = 500;
 const REQUEST_ROWS: usize = 3;
+/// What ForjIA understands as the order to go on with the whole game. Any other request ends when it
+/// is done. It is the same in every language.
+const GO_ON: &str = "Continue the ForjIA run.";
 
 /// A conversation with an agent that is running.
 pub struct Chat {
@@ -40,6 +43,7 @@ pub struct Chat {
 /// What the person did in the page.
 enum Act {
     Ask,
+    GoOn,
     Answer(u64, String),
     Stop,
     Close,
@@ -90,15 +94,20 @@ impl Chat {
             if let Some(pointed) = pointed.take() {
                 text = format!("{text}\n\n{}", pointed.describe(texts));
             }
-            self.session.ask(&text);
-            self.talk.ask(&text);
+            self.send(&text);
         }
+    }
+
+    fn send(&mut self, text: &str) {
+        self.session.ask(text);
+        self.talk.ask(text);
     }
 }
 
 /// Draws the page.
 pub fn show(workspace: &mut Workspace, ui: &mut Ui) {
     let texts = workspace.texts;
+    let goes_on_by_itself = matches!(&workspace.stages, Some(Ok(flow)) if flow.goes_on_by_itself());
     let Some(chat) = &mut workspace.chat else {
         pointed::show(&mut workspace.pointed, texts, ui);
         match &workspace.doubt {
@@ -123,7 +132,11 @@ pub fn show(workspace: &mut Workspace, ui: &mut Ui) {
     let mut act = heading(chat, texts, ui);
     let below = Frame::new().inner_margin(Margin { top: 8, ..Margin::ZERO });
     let asked = Panel::bottom("request").show_separator_line(false).frame(below);
-    act = act.or(asked.show(ui, |ui| request(chat, &mut workspace.pointed, texts, ui)).inner);
+    let asks = asked.show(ui, |ui| {
+        pointed::show(&mut workspace.pointed, texts, ui);
+        request(chat, goes_on_by_itself, texts, ui)
+    });
+    act = act.or(asks.inner);
     if let Some(question) = chat.talk.questions.first() {
         let answer = Panel::bottom("question").show_separator_line(false).frame(below);
         let shown = answer.show(ui, |ui| question::show(question, &mut chat.read, texts, ui));
@@ -138,6 +151,8 @@ pub fn show(workspace: &mut Workspace, ui: &mut Ui) {
     });
     match act {
         Some(Act::Ask) => chat.ask(&mut workspace.pointed, texts),
+        // What the person was writing or pointing at stays for their next request.
+        Some(Act::GoOn) => chat.send(GO_ON),
         Some(Act::Answer(question, answer)) => {
             chat.session.answer(question, &answer);
             // At once, so that a second click does not answer it twice.
@@ -225,13 +240,7 @@ fn heading(chat: &Chat, texts: &Texts, ui: &mut Ui) -> Option<Act> {
     close.inner
 }
 
-fn request(
-    chat: &mut Chat,
-    pointed: &mut Option<Pointed>,
-    texts: &Texts,
-    ui: &mut Ui,
-) -> Option<Act> {
-    pointed::show(pointed, texts, ui);
+fn request(chat: &mut Chat, goes_on_by_itself: bool, texts: &Texts, ui: &mut Ui) -> Option<Act> {
     if matches!(chat.talk.state, State::Closed(_)) {
         return None;
     }
@@ -260,7 +269,12 @@ fn request(
             } else {
                 let can_send = is_settled && chat.can_ask();
                 let send = ui.add_enabled(can_send, theme::main_button(texts.send));
-                send.clicked().then_some(Act::Ask)
+                let goes_on = goes_on_by_itself && {
+                    let can_go_on = is_settled && chat.talk.state == State::Idle;
+                    let go_on = ui.add_enabled(can_go_on, Button::new(texts.go_on));
+                    go_on.on_hover_text(texts.go_on_is_long).clicked()
+                };
+                if goes_on { Some(Act::GoOn) } else { send.clicked().then_some(Act::Ask) }
             }
         })
         .inner

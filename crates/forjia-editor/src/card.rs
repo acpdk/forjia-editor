@@ -7,9 +7,10 @@ use eframe::egui::{
     pos2,
 };
 use forjia_board::{CardKind, hand_drawn_box, seed_of};
-use forjia_project::{Status, Task};
+use forjia_project::{LevelState, Status, Task, Verdict};
 
 use crate::status;
+use crate::texts::Texts;
 use crate::theme;
 use crate::workspace::Workspace;
 
@@ -73,19 +74,10 @@ fn paint_level(workspace: &Workspace, painter: &Painter, task: &Task, rect: Rect
     paint_state(workspace, painter, task, below, zoom);
 }
 
-/// Under a level: what the bot did in it, or else where the task stands.
+/// Under a level: what ForjIA says that the bot proved in it, or else where the task stands.
 fn paint_state(workspace: &Workspace, painter: &Painter, task: &Task, rect: Rect, zoom: f32) {
     let texts = workspace.texts;
-    let run = workspace.game.runs.get(&task.id);
-    let (mark, text) = match run {
-        Some(run) if !run.passed => {
-            (Status::Failed, format!("{}: {}", texts.bot_fails, run.reason))
-        }
-        Some(run) if task.status == Status::Done => {
-            (Status::Done, format!("{} ({:.1} s)", texts.bot_finishes, run.seconds))
-        }
-        _ => (task.status, texts.status(task.status).to_owned()),
-    };
+    let (mark, text) = level_state(workspace.verdict(&task.id), task.status, texts);
     let radius = status::RADIUS * zoom;
     let center = rect.left_center() + Vec2::new(radius, 0.0);
     status::paint(painter, center, radius, mark);
@@ -97,6 +89,26 @@ fn paint_state(workspace: &Workspace, painter: &Painter, task: &Task, rect: Rect
         &text,
         (theme::plain(11.0 * zoom), status::text_color(theme::colors(painter.ctx()), mark)),
     );
+}
+
+/// The mark and the words of a level. One that is being changed is not finished, whatever the bot did.
+pub fn level_state(level: Option<&Verdict>, task: Status, texts: &Texts) -> (Status, String) {
+    match level {
+        Some(level) if level.state == LevelState::Failed => {
+            (Status::Failed, told(texts.bot_fails, level))
+        }
+        Some(level) if level.state == LevelState::Passed && task == Status::Done => {
+            (Status::Done, told(texts.bot_finishes, level))
+        }
+        _ => (task, texts.status(task).to_owned()),
+    }
+}
+
+/// A verdict with its time and its reason, when it has them.
+pub fn told(what: &str, level: &Verdict) -> String {
+    let seconds = level.seconds.map(|seconds| format!(" ({seconds:.1} s)")).unwrap_or_default();
+    let reason = if level.reason.is_empty() { "" } else { ": " };
+    format!("{what}{seconds}{reason}{}", level.reason)
 }
 
 fn paint_task(workspace: &Workspace, painter: &Painter, task: &Task, rect: Rect, zoom: f32) {

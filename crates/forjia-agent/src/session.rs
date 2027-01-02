@@ -37,6 +37,9 @@ pub enum Order {
     Stop,
 }
 
+/// Tells ForjIA, which the agent runs, that each message is a request of its own: a small change ends
+/// when it is done, without going on with the whole game.
+const ONE_REQUEST: (&str, &str) = ("FORJIA_ONE_REQUEST", "1");
 /// Time that an agent has to leave by itself once it is closed. After it, it is killed.
 const TIME_TO_LEAVE: Duration = Duration::from_secs(3);
 /// Events that wait for the window. An agent that says more in the meantime has to wait too.
@@ -76,8 +79,10 @@ impl Closed {
 impl Session {
     /// Starts an agent in the folder of a game. `wake` is called after each event.
     pub fn start(agent: Installed, root: &Path, wake: impl Fn() + Send + Sync + 'static) -> Self {
-        let config =
-            AcpAgentConfig::new(agent.program).args(agent.arguments).envs(agent.environment);
+        let config = AcpAgentConfig::new(agent.program)
+            .args(agent.arguments)
+            .envs(agent.environment)
+            .envs([ONE_REQUEST]);
         let closed = Closed::default();
         let on_line = closed.clone();
         let agent = AcpAgent::new(config).with_debug(move |_, _| on_line.leave_if_late());

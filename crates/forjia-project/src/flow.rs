@@ -1,6 +1,6 @@
-//! The nine stages of a game, proven by the `forjia` command from the files of the game.
+//! The nine stages of a game and its levels, proven by the `forjia` command from the files of the game.
 //!
-//! The editor never decides that a stage has passed: it asks ForjIA, which checks it again.
+//! The editor never decides that one of them has passed: it asks ForjIA, which checks it again.
 
 use std::fmt;
 use std::io::{self, Read as _};
@@ -10,7 +10,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 use crate::program::{find_program, program_folders};
 
@@ -51,11 +51,63 @@ pub struct Stage {
     pub problems: Vec<String>,
 }
 
-/// Every stage that applies to a game, in order.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+/// Whether the bot of ForjIA proves that a level can be finished.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LevelState {
+    /// It finished the level without cheats or errors.
+    Passed,
+    /// It tried and did not.
+    Failed,
+    /// It has not tried in a way that proves something.
+    Unplayed,
+    /// A state that this editor does not know.
+    #[serde(other)]
+    Unknown,
+}
+
+/// What ForjIA says of one level.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Verdict {
+    /// Id of the level.
+    pub id: String,
+    /// Whether it can be finished.
+    pub state: LevelState,
+    /// Why it has not passed, in ForjIA's words.
+    #[serde(default)]
+    pub reason: String,
+    /// How long the play that proves it took.
+    #[serde(default)]
+    pub seconds: Option<f64>,
+}
+
+/// Every stage that applies to a game, in order, and its levels.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Flow {
     /// The stages in order.
     pub stages: Vec<Stage>,
+    /// The levels, or `None` when ForjIA cannot read them now or is too old to say it.
+    #[serde(default, deserialize_with = "levels_or_none")]
+    pub levels: Option<Vec<Verdict>>,
+    /// Why ForjIA cannot read the levels now, in its words.
+    #[serde(skip)]
+    pub levels_problem: Option<String>,
+    /// How the game is made: `oneshot`, `phased` or `guided`.
+    #[serde(default)]
+    mode: String,
+    /// Whether ForjIA holds the agents to the stages. It says so only when it does not.
+    #[serde(default = "yes")]
+    enforced: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Levels written in a way that this editor does not know hide only the levels, not the stages.
+fn levels_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Vec<Verdict>>, D::Error> {
+    let levels = serde_json::Value::deserialize(from)?;
+    Ok(serde_json::from_value(levels).ok())
 }
 
 /// Why the stages are not known.
@@ -85,16 +137,39 @@ impl std::error::Error for FlowError {}
 struct Answer {
     #[serde(default)]
     summary: String,
+    #[serde(default)]
+    warnings: Vec<String>,
     data: serde_json::Value,
 }
 
 impl Flow {
+    /// What ForjIA says of a level, if it says something.
+    pub fn level(&self, id: &str) -> Option<&Verdict> {
+        self.levels.iter().flatten().find(|level| level.id == id)
+    }
+
+    /// Whether an agent that is told to go on does it until every stage passes. In a guided game it
+    /// waits for the person at each step.
+    pub fn goes_on_by_itself(&self) -> bool {
+        self.enforced
+            && matches!(self.mode.as_str(), "oneshot" | "phased")
+            && self.stages.iter().any(|stage| stage.state == StageState::Current)
+    }
+
     /// The stages in one JSON answer of `forjia flow status --all`.
     fn from_answer(text: &str) -> Result<Self, FlowError> {
         let answer: Answer =
             serde_json::from_str(text).map_err(|error| FlowError::Failed(error.to_string()))?;
         // `ok` is false while any stage fails, so only the data tells an answer from an error.
-        serde_json::from_value(answer.data).map_err(|_| FlowError::Failed(answer.summary))
+        // An older ForjIA says nothing of the levels; `null` is that it cannot read them.
+        let is_unreadable = answer.data.get("levels").is_some_and(serde_json::Value::is_null);
+        let mut flow: Self =
+            serde_json::from_value(answer.data).map_err(|_| FlowError::Failed(answer.summary))?;
+        flow.levels_problem = is_unreadable.then(|| {
+            let about_levels = |warning: &String| warning.contains("levels are not known");
+            answer.warnings.into_iter().find(about_levels).unwrap_or_default()
+        });
+        Ok(flow)
     }
 }
 
@@ -229,6 +304,50 @@ mod tests {
         let states: Vec<StageState> = flow.stages.iter().map(|stage| stage.state).collect();
         assert_eq!(states, [StageState::Passed, StageState::Current, StageState::Pending]);
         assert_eq!(flow.stages[1].problems, ["docs/mechanics.json is missing"]);
+    }
+
+    #[test]
+    fn each_level_has_the_verdict_of_forjia() {
+        let text = r#"{"data": {"stages": [], "levels": [
+            {"id": "a", "state": "passed", "reason": "", "seconds": 5, "result": "a/result.json"},
+            {"id": "b", "state": "failed", "reason": "died", "seconds": null},
+            {"id": "c", "state": "unplayed"}, {"id": "d", "state": "new"}]}}"#;
+        let flow = Flow::from_answer(text).unwrap();
+        let state = |id| flow.level(id).map(|level| level.state);
+        let states = [LevelState::Passed, LevelState::Failed, LevelState::Unplayed];
+        assert_eq!(["a", "b", "c"].map(state), states.map(Some));
+        assert_eq!((state("d"), state("e")), (Some(LevelState::Unknown), None));
+        assert_eq!(flow.level("a").unwrap().seconds, Some(5.0));
+        assert_eq!(flow.level("b").unwrap().reason, "died");
+    }
+
+    #[test]
+    fn levels_that_are_not_known_leave_the_stages() {
+        for levels in ["", r#", "levels": null"#, r#", "levels": [{"id": 1}]"#] {
+            let stages = r#""stages": [{"id": "plan", "state": "current"}]"#;
+            let flow = Flow::from_answer(&format!(r#"{{"data": {{{stages}{levels}}}}}"#)).unwrap();
+            assert_eq!((flow.stages.len(), &flow.levels), (1, &None), "{levels}");
+            assert_eq!(flow.levels_problem.is_some(), levels.contains("null"), "{levels}");
+        }
+        let text = r#"{"warnings": ["another", "The levels are not known: a.json is broken"],
+            "data": {"stages": [], "levels": null}}"#;
+        let problem = Flow::from_answer(text).unwrap().levels_problem.unwrap();
+        assert!(problem.ends_with("a.json is broken"));
+    }
+
+    #[test]
+    fn an_agent_goes_on_by_itself_only_where_forjia_holds_it() {
+        for (state, rest, goes_on) in [
+            ("current", r#""mode": "oneshot""#, true),
+            ("current", r#""mode": "phased""#, true),
+            ("current", r#""mode": "guided""#, false),
+            ("current", r#""mode": "oneshot", "enforced": false"#, false),
+            ("passed", r#""mode": "oneshot""#, false),
+        ] {
+            let stages = format!(r#""stages": [{{"id": "plan", "state": "{state}"}}]"#);
+            let flow = Flow::from_answer(&format!(r#"{{"data": {{{stages}, {rest}}}}}"#)).unwrap();
+            assert_eq!(flow.goes_on_by_itself(), goes_on, "{state} {rest}");
+        }
     }
 
     #[test]

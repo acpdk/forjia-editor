@@ -4,6 +4,7 @@ use std::sync::mpsc::SyncSender;
 
 use egui_kittest::kittest::NodeT as _;
 use forjia_agent::{Answer, AnswerKind, Order, Question, StepChange, StepState};
+use forjia_project::{FlowError, StageState};
 use futures::channel::mpsc::UnboundedReceiver;
 
 use super::*;
@@ -152,6 +153,46 @@ fn a_second_click_on_send_does_not_stop_what_was_sent() {
     click_at(&mut window, place);
     click_at(&mut window, place);
     assert_eq!(orders(&mut asked), [Order::Ask("go".into())]);
+}
+
+#[test]
+fn the_person_goes_on_with_the_game_and_keeps_what_they_were_writing() {
+    let (_folder, mut window, says, mut asked) = window_with_agent(Language::Es);
+    let pointed = Pointed::Task { id: "level-04".into(), title: "Level 4".into() };
+    window.state_mut().point_at(pointed.clone());
+    let field = window.get_by_role(Role::MultilineTextInput);
+    field.focus();
+    field.type_text("más corto");
+    settle(&mut window);
+    let place = window.get_by_label("Seguir con el juego").rect().center();
+    click_at(&mut window, place);
+    click_at(&mut window, place);
+    // ForjIA knows these words, so they are the same in every language.
+    assert_eq!(orders(&mut asked), [Order::Ask("Continue the ForjIA run.".into())]);
+    window.get_by_label("Continue the ForjIA run.");
+    assert_eq!(window.state().pointed, Some(pointed));
+    assert!(window.query_by_label("Seguir con el juego").is_none(), "it is working");
+
+    says.send(Event::TurnEnded(forjia_agent::TurnEnd::Done)).unwrap();
+    hear(&mut window);
+    window.get_by_label("Enviar").click();
+    settle(&mut window);
+    let sent = orders(&mut asked);
+    let [Order::Ask(text)] = &sent[..] else { panic!("one request: {sent:?}") };
+    assert!(text.starts_with("más corto") && text.contains("level-04"), "{text}");
+}
+
+#[test]
+fn a_game_is_gone_on_with_only_when_something_is_missing() {
+    let (_folder, mut window, _says, _asked) = window_with_agent(Language::En);
+    window.get_by_label("Continue the game");
+    let Some(Ok(mut flow)) = window.state().stages.clone() else { unreachable!() };
+    flow.stages.iter_mut().for_each(|stage| stage.state = StageState::Passed);
+    for stages in [Some(Ok(flow)), Some(Err(FlowError::NotInstalled)), None] {
+        window.state_mut().stages = stages;
+        window.step();
+        assert!(window.query_by_label("Continue the game").is_none());
+    }
 }
 
 #[test]
